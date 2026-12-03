@@ -168,7 +168,10 @@ function renderLog(){
             </tr>`;
           }
           const createdAt = idCreatedTime(tx.id);
-          const timeHtml = createdAt ? `<div class="tx-time">${formatHHMM(createdAt)}</div>` : '';
+          // 日期是業務日期(送貨日期);下面的時間是「實際登記進系統」的時間。兩者不同天時連日期一起標出來,
+          // 避免看起來像是送貨日期當天的 9:34。
+          const createdDay = createdAt ? `${createdAt.getFullYear()}-${String(createdAt.getMonth() + 1).padStart(2, '0')}-${String(createdAt.getDate()).padStart(2, '0')}` : '';
+          const timeHtml = createdAt ? `<div class="tx-time" title="${t('txEntryTimeTip')}">${createdDay !== tx.date ? t('txEntryPrefix') + ' ' + createdDay.slice(5) + ' ' : ''}${formatHHMM(createdAt)}</div>` : '';
           return `<tr>
             <td class="col-date">${tx.date}${timeHtml}</td>
             <td class="col-product">${p ? p.name : '(已刪除商品)'}</td>
