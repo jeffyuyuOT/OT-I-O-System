@@ -614,6 +614,34 @@ function txApplyItemNotes(order){
 // 「確認新增」:不用按最下面的儲存,立刻把輸入框裡的附註(整張訂單或個別品項)跟清單裡待加入的商品存進這張待處理訂單,
 // 然後留在同一張訂單繼續編輯——新加入的商品馬上出現在上面的訂單品項裡,也可以立刻在附註的下拉選單選到它。
 // 改數量/刪除品項、日期這些仍然要按最下面的儲存才會生效。
+// 待處理訂單(登記進出貨編輯)加商品 / 加數量時的庫存檢查:跟訂貨頁一樣,不能超過目前「可訂數量」
+// (庫存扣掉其他待處理訂單已佔用的量;這張訂單原本佔用的量不重複算,所以只比「增加的部分」)。
+// qtyChanges:[{ item, newQty }];addItems:txBatchItems 這類 [{ productId, name, unit, qty }]。回傳不足清單。
+function txPendingStockShortages(qtyChanges, addItems){
+  const need = {};
+  (qtyChanges || []).forEach(({ item, newQty }) => {
+    const d = (Number(newQty) || 0) - (Number(item.qty) || 0);
+    if(!need[item.productId]) need[item.productId] = { name: item.name, unit: item.unit, d: 0 };
+    need[item.productId].d += d;
+  });
+  (addItems || []).forEach(it => {
+    if(!(it.qty > 0)) return;
+    if(!need[it.productId]) need[it.productId] = { name: it.name, unit: it.unit, d: 0 };
+    need[it.productId].d += it.qty;
+  });
+  const out = [];
+  Object.keys(need).forEach(pid => {
+    const n = need[pid];
+    if(!(n.d > 0)) return;
+    const available = Math.max(0, computeAvailableForOrder(pid));
+    if(n.d > available) out.push({ name: n.name, unit: n.unit || '', need: n.d, available });
+  });
+  return out;
+}
+function txPendingStockShortageMsg(list){
+  return '⚠ ' + list.map(x => tf('errPendingAddInsufficient', { name: x.name, need: x.need, unit: x.unit, available: x.available })).join('; ');
+}
+
 async function txConfirmAddNow(){
   const msg = document.getElementById('txMsg');
   if(!registerLoadedOrderId || registerOutFlowType !== 'load-pending') return;
@@ -627,6 +655,10 @@ async function txConfirmAddNow(){
   const itemNoteChanged = txItemNoteChanges(order).length > 0;
   const hasNewItems = txBatchItems.length > 0;
   if(!noteChanged && !itemNoteChanged && !hasNewItems){ msg.className='msg error'; msg.textContent=t('txConfirmAddNothing'); return; }
+  if(hasNewItems){
+    const sh = txPendingStockShortages([], txBatchItems);
+    if(sh.length){ msg.className='msg error'; msg.textContent = txPendingStockShortageMsg(sh); return; }
+  }
   const oldNote = order.note || '';
   if(noteChanged){
     order.note = newNote;
@@ -2643,6 +2675,7 @@ async function submitLoadPendingFlow(action, msg){
   if(!(await invGuardOrderEdit(order, { qty: Object.fromEntries(pendingQtyChanges.map(c => [c.item.productId, c.newQty])), del: pendingDeletes.map(it => it.productId) }))) return;
   if(typeof deliveryNotesLoaded !== 'undefined' && !deliveryNotesLoaded) await ensureDeliveryNotesLoaded();
   if(dnGuardOrderEdit(order, Object.fromEntries(pendingQtyChanges.map(c => [c.item.productId, c.newQty])), pendingDeletes.map(it => it.productId), msg)) return;
+  { const sh = txPendingStockShortages(pendingQtyChanges, txBatchItems); if(sh.length){ msg.className='msg error'; msg.textContent = txPendingStockShortageMsg(sh); return; } }
 
   const changes = [];
   if(newDate && newDate !== order.date) changes.push(tf('changeSummaryDate', { old: order.date || '', new: newDate }));
@@ -2803,6 +2836,14 @@ async function submitLoadCompletedFlow(date, msg){
     .filter(({ item, newQty }) => newQty > item.qty)
     .map(({ item, newQty }) => ({ item, newQty, delta: newQty - item.qty, available: computeTotalStock(item.productId) - computePendingReserved(item.productId) }))
     .filter(x => x.delta > x.available);
+  { // 訂單裡沒有的新品項:同樣要在確認前先檢查庫存(之前拖到儲存途中才檢查,前面的改動已經套用了)
+    const insNew = newItems.filter(it => it.qty > 0).map(it => ({ it, available: computeTotalStock(it.productId) - computePendingReserved(it.productId) })).filter(x => x.it.qty > x.available);
+    if(insNew.length > 0){
+      msg.className = 'msg error';
+      msg.textContent = `⚠ ${insNew.map(x => `「${x.it.name}」需要 ${x.it.qty} ${x.it.unit},庫存剩 ${Math.max(0, x.available)} ${x.it.unit}`).join('; ')}`;
+      return;
+    }
+  }
   if(insufficientQtyChanges.length > 0){
     msg.className = 'msg error';
     msg.textContent = `⚠ ${insufficientQtyChanges.map(x => `「${x.item.name}」需要再增加 ${x.delta} ${x.item.unit},庫存剩 ${x.available} ${x.item.unit}`).join('; ')}`;
