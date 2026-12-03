@@ -2496,6 +2496,22 @@ function confirmUpdateOrderDeliveryDate(orderId, inputEl){
   );
 }
 
+// 已完成訂單改送貨日期後,把當初那次出貨(跟這張訂單綁定、日期等於舊送貨日期)的進出貨紀錄日期也一起改過去,
+// 這樣進出貨紀錄、平均用量都以新的送貨日期為準。之後才發生的改數量/退回等紀錄(日期是操作當天)不動。
+// 紀錄上「實際登記的時間」是從 id 的時間戳來的,不受影響。
+async function shiftOrderTxDates(order, oldDate, newDate){
+  if(!order || !oldDate || !newDate || oldDate === newDate) return;
+  if(orderStatus(order) === 'pending' || orderStatus(order) === 'processing') return; // 還沒扣庫存,沒有紀錄
+  if(typeof ensureTransactionsLoadedFrom === 'function') await ensureTransactionsLoadedFrom('');
+  const linked = transactions.filter(tx => tx.orderId === order.id && tx.date === oldDate);
+  for(const tx of linked){
+    const nt = { ...tx, date: newDate };
+    await updateTransaction(tx, nt);
+    tx.date = newDate;
+  }
+  if(linked.length) logInventoryAction('order_edit', `Order ${order.orderNo || order.id} - moved ${linked.length} stock record(s) to delivery date ${newDate}`, order.orderNo);
+}
+
 async function updateOrderDeliveryDate(orderId, newDate){
   if(!newDate) return;
   const order = orders.find(o => o.id === orderId);
@@ -2512,6 +2528,8 @@ async function updateOrderDeliveryDate(orderId, newDate){
   try{
     await upsertOrders([order]);
     logInventoryAction('order_edit', `Order ${order.orderNo || order.id} delivery date changed: ${oldDate} → ${newDate}`, order.orderNo);
+    try{ await shiftOrderTxDates(order, oldDate, newDate); }
+    catch(e2){ console.error('更新進出貨紀錄日期失敗', e2); showInfoModal('⚠ 送貨日期已更新,但進出貨紀錄的日期更新失敗,請重新整理頁面確認。'); }
   } catch(e){
     console.error('更新送貨日期失敗', e);
     order.date = oldDate; // 存失敗就退回原本的日期,不留下跟資料庫不一致的畫面

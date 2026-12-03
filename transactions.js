@@ -2867,7 +2867,9 @@ async function submitLoadCompletedFlow(date, msg){
     const oldNoteForLog = order.note || '';
     if(dateChanged){
       if(order.originalDate === undefined || order.originalDate === null) order.originalDate = order.date;
+      const prevDate = order.date;
       order.date = date;
+      try{ await shiftOrderTxDates(order, prevDate, date); } catch(e2){ console.error('更新進出貨紀錄日期失敗', e2); }
     }
     order.note = noteVal;
     txApplyItemNotes(order);
