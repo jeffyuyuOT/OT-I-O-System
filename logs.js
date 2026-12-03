@@ -181,6 +181,7 @@ function renderLog(){
             <td class="col-actions" style="white-space:nowrap;">
               <span class="del-link action-text-edit" onclick="startAppendNoteToTx('${tx.id}')">${t('btnAddNote')}</span>
               <span class="del-link action-icon-edit" onclick="startAppendNoteToTx('${tx.id}')" title="${t('btnAddNote')}">➕</span>
+              ${txCanDeleteAdjustment(tx) ? `<span class="del-link" style="color:var(--crit);margin-left:8px;" onclick="deleteAdjustmentTx('${tx.id}')">${t('btnDelete')}</span>` : ''}
             </td>
           </tr>`;
         }).join('')}
@@ -201,7 +202,8 @@ const INVENTORY_LOG_ACTION_LABEL_KEY = {
   order_remark: 'logActionOrderRemark',
   order_verify: 'logActionOrderVerify',
   tx_note_append: 'logActionTxNoteAppend',
-  conversion_undo: 'logActionConversionUndo'
+  conversion_undo: 'logActionConversionUndo',
+  tx_delete: 'logActionTxDelete'
 };
 function inventoryLogActionLabel(actionType){
   const key = INVENTORY_LOG_ACTION_LABEL_KEY[actionType];
@@ -463,3 +465,41 @@ function syncDateRangePair(el, clamp){
 }
 document.addEventListener('change', e => syncDateRangePair(e.target, true), true);
 document.addEventListener('focusin', e => syncDateRangePair(e.target, false), true);
+
+
+// ===== 刪除「庫存調整」紀錄(只有管理員,且商品沒有批次追蹤) =====
+// 庫存調整常常是成對的(A 出貨 + B 入庫,同一個時間、同一個備註、同樣數量),刪的時候會一起處理。
+// 刪除會把這筆對庫存的影響還原(deleteTransactions)。有批次追蹤的商品不能刪,
+// 因為批次剩餘量跟位置數量不會跟著還原。
+function txCanDeleteAdjustment(tx){
+  if(!currentUser || currentUser.role !== 'admin') return false;
+  if(typeof isStockAdjustmentTx !== 'function' || !isStockAdjustmentTx(tx)) return false;
+  if(tx.orderId || tx.purchaseId) return false;
+  if(typeof batchIsTracked === 'function' && batchIsTracked(tx.productId)) return false;
+  return true;
+}
+function txAdjustmentPartners(tx){
+  const mins = String(tx.id || '').slice(0, 11); // id 前段帶建立時間戳,同一次登記的紀錄會落在同一段
+  return transactions.filter(o => o.id !== tx.id && o.date === tx.date && o.note === tx.note
+    && o.type !== tx.type && o.qty === tx.qty && String(o.id || '').slice(0, 11) === mins && txCanDeleteAdjustment(o));
+}
+function deleteAdjustmentTx(txId){
+  const tx = transactions.find(x => x.id === txId);
+  if(!tx || !txCanDeleteAdjustment(tx)) return;
+  const partners = txAdjustmentPartners(tx);
+  const list = [tx, ...partners];
+  const typeLbl = x => x.type === 'in' ? t('typeIn') : (x.type === 'restock' ? t('typeRestock') : t('typeOut'));
+  const lines = list.map(x => { const p = products.find(pp => pp.id === x.productId); return `  ${p ? p.name : ''}: ${typeLbl(x)} ${x.qty} ${p ? p.unit : ''}`; }).join('\n');
+  showConfirmModal(tf('confirmDeleteAdjustment', { n: list.length, lines }), async () => {
+    try{
+      await deleteTransactions(list);
+    }catch(e){
+      showInfoModal('⚠ ' + t('errDeleteAdjustmentFailed'));
+      return;
+    }
+    const ids = new Set(list.map(x => x.id));
+    transactions = transactions.filter(x => !ids.has(x.id));
+    logInventoryAction('tx_delete', `Deleted stock adjustment record(s): ${list.map(x => { const p = products.find(pp => pp.id === x.productId); return `${p ? p.name : x.productId} ${x.type} ${x.qty}`; }).join('; ')} — ${tx.note || ''}`, null);
+    renderAll();
+  });
+}
