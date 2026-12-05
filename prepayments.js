@@ -169,6 +169,13 @@ function ppViewForecast(id, name){
 }
 
 // ---- 登記 / 修改 ----
+// 可連結的預估紀錄:還沒轉成進貨單的;選了進貨方的話,只列「同一個進貨方」或「沒指定進貨方」的預估單
+// (已經連結的那一張一律保留在清單裡,避免編輯舊資料時選項憑空消失)。
+function ppForecastChoices(supName, keepId){
+  return (typeof forecastRecords !== 'undefined' ? forecastRecords : [])
+    .filter(r => r.id === keepId || (!r.converted && (!supName || !r.supplierName || r.supplierName === supName)))
+    .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+}
 async function ppOpenForm(id, forecastId){
   if(!ppOn()) return;
   if(!ppLoaded) await ppLoad();
@@ -178,7 +185,7 @@ async function ppOpenForm(id, forecastId){
   const sups = (typeof purchaseSuppliers !== 'undefined' ? purchaseSuppliers : []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   const recSup = rid => { const r = (typeof forecastRecords !== 'undefined' ? forecastRecords : []).find(x => x.id === rid); return r && r.supplierName ? r.supplierName : ''; };
   const supV = ed ? ed.party_name : (recSup(ppEdit.forecastId) || '');
-  const recs = (typeof forecastRecords !== 'undefined' ? forecastRecords : []).filter(r => !r.converted || r.id === ppEdit.forecastId).sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+  const recs = ppForecastChoices(supV, ppEdit.forecastId);
   const refund = ed && Number(ed.amount) < 0;
   const methodV = ed ? (ed.method || 'Bank Transfer') : 'Bank Transfer';
   const methods = (typeof PA_METHODS !== 'undefined' ? PA_METHODS : ['Bank Transfer']).concat(methodV && !(typeof PA_METHODS !== 'undefined' ? PA_METHODS : []).includes(methodV) ? [methodV] : []);
@@ -230,7 +237,18 @@ async function ppAutoApplyForForecast(purchase, fids){
 }
 // 選「+ 新增進貨方」:先把下拉還原成原本的選擇,開進貨方新增視窗;存好後把新進貨方加進下拉並選起來
 function ppOnSupChange(sel){
-  if(sel.value !== '__new__'){ sel.dataset.prev = sel.value; return; }
+  if(sel.value !== '__new__'){
+    sel.dataset.prev = sel.value;
+    // 進貨方換了:預估紀錄清單只留這個進貨方的;原本選的如果不是這個進貨方的就改回「不連結」
+    const fs = document.getElementById('ppFForecast');
+    if(fs){
+      const cur = fs.value;
+      const recs = ppForecastChoices(sel.value, '');
+      fs.innerHTML = `<option value="">${t('ppFNone')}</option>` + recs.map(r => `<option value="${ppEsc(r.id)}">${ppEsc(r.name)}</option>`).join('');
+      fs.value = recs.some(r => r.id === cur) ? cur : '';
+    }
+    return;
+  }
   sel.value = sel.dataset.prev || '';
   if(typeof openSupplierEditModal !== 'function') return;
   openSupplierEditModal(null, '');
