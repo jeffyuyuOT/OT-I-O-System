@@ -4336,7 +4336,7 @@ function buildWeightedOutSeries(productId, opts){
   return Object.keys(byDate).map(date => ({ date, qty: byDate[date] })).sort((a,b) => new Date(a.date) - new Date(b.date));
 }
 
-// 平均出貨規則:
+// 平均出貨規則(期間從「商品開始被追蹤的那天」起算,不是第一筆出貨那天):
 // - 出貨紀錄涵蓋期間達 12 個月(365 天)以上:只採用「最近 12 個月」的出貨紀錄計算平均出貨。
 // - 出貨紀錄不足 12 個月:平均出貨 = (初始輸入值 x (12 - 有出貨紀錄的月數) + 有紀錄月數的總出貨量) / 12,
 //   由 getEffectiveAvg 依此公式跟商品的初始估計值(manualAvg)混合計算。
@@ -4349,10 +4349,23 @@ function computeAvgMonthlyOut(productId, now){
   const outTx = buildWeightedOutSeries(productId, {});
   if(outTx.length === 0) return { avg: 0, historyDays: 0, hasRealData: false };
 
-  const earliest = outTx.reduce((min, t) => {
+  const firstOut = outTx.reduce((min, t) => {
     const d = new Date(t.date);
     return d < min ? d : min;
   }, new Date(outTx[0].date));
+  // 起算日:改成「這個商品開始被追蹤的那天」(商品自己跟批量商品最早的任何一筆紀錄,含 Excel 匯入的初始庫存),
+  // 而不是第一筆出貨的日子。低頻商品可能放了好幾個月才第一次出貨,從第一筆出貨才開始數週數會把月均嚴重推高。
+  let trackStart = firstOut;
+  {
+    const pids = new Set([productId]);
+    getChildProducts(productId).forEach(c => pids.add(c.id));
+    transactions.forEach(t => {
+      if(!pids.has(t.productId) || !t.date) return;
+      const d = new Date(t.date);
+      if(!isNaN(d.getTime()) && d < trackStart) trackStart = d;
+    });
+  }
+  const earliest = trackStart;
 
   const historyDays = Math.max((now - earliest) / (1000*60*60*24), 1);
   const rawMonths = historyDays / 30.44;
