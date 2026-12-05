@@ -1938,10 +1938,23 @@ function loadForecastRecordToPurchase(id){
   } else doLoad();
 }
 
-function deleteForecastRecord(id){
+async function deleteForecastRecord(id){
   const rec = forecastRecords.find(r => r.id === id);
   if(!rec) return;
-  showConfirmModal(tf('confirmDeleteForecastRecord', { name: rec.name }), async () => {
+  // 這張預估單如果有連結預付款:提醒刪除後預付款會保留成未抵扣餘額(預付款頁面會標示「預估單已刪除」)
+  let confirmText = tf('confirmDeleteForecastRecord', { name: rec.name });
+  try{
+    if(typeof ppOn === 'function' && ppOn()){
+      if(typeof ppLoaded !== 'undefined' && !ppLoaded && typeof ppLoad === 'function') await ppLoad();
+      const pps = (typeof ppForRecord === 'function') ? ppForRecord(id) : [];
+      if(pps.length){
+        const paid = pps.reduce((a, r) => a + Number(r.amount), 0);
+        const bal = pps.reduce((a, r) => a + ppBalanceOf(r), 0);
+        confirmText += '\n\n' + tf('confirmDeleteForecastWithPrepay', { paid: ppM(paid), bal: ppM(bal) });
+      }
+    }
+  }catch(e){ console.warn('讀取預付款失敗', e); }
+  showConfirmModal(confirmText, async () => {
     const prev = forecastRecords.slice();
     forecastRecords = forecastRecords.filter(r => r.id !== id);
     if(forecastLoadedRecordId === id) forecastLoadedRecordId = null;
