@@ -36,10 +36,19 @@ function isLink(inner, onclick){ return `<span class="batch-link" onclick="${onc
 function isLocLink(code){ return isCanOverview() ? isLink(isEsc(code), "itemSearchGoLocation('" + String(code).replace(/\\/g,'\\\\').replace(/'/g,"\\'") + "')") : isEsc(code); }
 function isBatchLink(i){ return (isCanOverview() && i.batchId && (typeof batchTrackerOpenBatch === 'function')) ? isLink(isEsc(i.batchNo), "itemSearchGoBatch('" + i.batchId + "')") : isEsc(i.batchNo); }
 function isCostLink(i, v){ return (typeof spShowPricePopup === 'function' && i.id) ? isLink(isMoney(v), "spShowPricePopup('" + i.id + "','cost')") : isMoney(v); }
+// 點位置 → 跳到「庫存分布」,直接顯示目前查詢這個商品的位置分布(可看照片、編輯位置)。
+// 查不到商品(理論上不會發生)才退回「這個位置放了哪些商品」的清單。
 function itemSearchGoLocation(code){
+  const p = isState.pid ? products.find(x => x.id === isState.pid) : null;
   itemSearchClose();
   switchTab('tab-overview'); switchOverviewSubTab('subtab-overview-location');
-  showProductsAtLocation(code);
+  if(p && typeof jumpToProductInStockLocation === 'function'){
+    const bulk = document.getElementById('stockLocationShowAllUnassigned'); if(bulk) bulk.checked = false;
+    const multi = document.getElementById('stockLocationShowAllMulti'); if(multi) multi.checked = false;
+    jumpToProductInStockLocation(p);
+  } else {
+    showProductsAtLocation(code);
+  }
   const d = document.getElementById('stockLocationDetail'); if(d && d.scrollIntoView) d.scrollIntoView({behavior:'smooth', block:'start'});
 }
 async function itemSearchGoBatch(batchId){
@@ -167,7 +176,7 @@ function itemSearchLocationHtml(p){
     const locs = productLocations.filter(l => l.productId === p.id && Number(l.qty) > 0).sort((a, b) => String(a.locationCode).localeCompare(String(b.locationCode)));
     if(!locs.length) return `<div class="empty-note">${t('itemSearchNoStock')}</div>`;
     return `<div style="overflow-x:auto;"><table class="stock-table"><thead><tr><th>${t('itemSearchColLocation')}</th><th class="num">${t('itemSearchColQty')}</th></tr></thead><tbody>
-      ${locs.map(l => `<tr><td>${isEsc(l.locationCode)}</td><td class="num">${isQty(l.qty)} ${unit}</td></tr>`).join('')}</tbody></table></div>`;
+      ${locs.map(l => `<tr><td>${l.locationCode ? isLocLink(l.locationCode) : ''}${l.photoUrl ? ' 📷' : ''}</td><td class="num">${isQty(l.qty)} ${unit}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const rows = [];
   itemSearchBatchRows(p.id).forEach(r => {
