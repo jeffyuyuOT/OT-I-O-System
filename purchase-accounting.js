@@ -140,7 +140,7 @@ async function paSetChecked(id, on){
 }
 function paStatusBadge(st){
   const col = { paid: ['#e7f6ec', '#1d7a3c'], partial: ['#fff4dc', '#9a6a00'], unpaid: ['#eef0f3', '#555'], overpaid: ['#efe6fb', '#6b3fa0'] }[st] || ['#eee', '#555'];
-  return `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:${col[0]};color:${col[1]};white-space:nowrap;">${paEsc(t('invSt_' + st))}</span>`;
+  return `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:${col[0]};color:${col[1]};white-space:nowrap;">${paEsc(t('paSt_' + st))}</span>`;
 }
 
 // ------------------------------------------------------------
@@ -400,7 +400,7 @@ function accExportXlsx(aoa, sheetName, filePrefix, widths){
 }
 function paExportXlsx(){
   const aoa = [['Date', 'Supplier', 'Invoice No', 'Amount (Ex. GST)', 'GST', 'Total (Inc. GST)', 'Paid', 'Balance', 'Status']]
-    .concat(paFiltered().map(p => { const i = paInfo(p); return [p.date || '', p.partyName || '', p.invoiceNo || '', i.ex, i.gst, i.total, i.paid, i.balance, t('invSt_' + i.status)]; }));
+    .concat(paFiltered().map(p => { const i = paInfo(p); return [p.date || '', p.partyName || '', p.invoiceNo || '', i.ex, i.gst, i.total, i.paid, i.balance, t('paSt_' + i.status)]; }));
   accExportXlsx(aoa, 'Purchases', 'purchases', [12, 28, 16, 16, 10, 16, 12, 12, 12]);
 }
 function paFiltered(){
@@ -453,7 +453,7 @@ function paRenderList(){
       <div class="field"><label>${t('lblFromDate')}</label><input type="date" id="paFlt_from" value="${paEsc(f.from)}" onchange="paOnFilter()" /></div>
       <div class="field"><label>${t('lblToDate')}</label><input type="date" id="paFlt_to" value="${paEsc(f.to)}" onchange="paOnFilter()" /></div>
       <div class="field"><label>${t('paColSupplier')}</label>${sel('paFlt_sup', f.sup, [['', t('invFltAll')]].concat(sups.map(x => [x, x])))}</div>
-      <div class="field"><label>${t('invFltStatus')}</label>${sel('paFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('invSt_unpaid')], ['partial', t('invSt_partial')], ['paid', t('invSt_paid')], ['overpaid', t('invSt_overpaid')]])}</div>
+      <div class="field"><label>${t('invFltStatus')}</label>${sel('paFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('paSt_unpaid')], ['partial', t('paSt_partial')], ['paid', t('paSt_paid')], ['overpaid', t('paSt_overpaid')]])}</div>
       <div class="field"><label>${t('paChkFilter')}</label>${sel('paFlt_chk', f.chk, [['', t('invFltAll')], ['pending', t('paChkPending')], ['checked', t('paChkChecked')]])}</div>
       <div class="field" style="min-width:220px;"><label>${t('invFltSearch')}</label><input type="search" id="paFlt_q" value="${paEsc(f.q)}" oninput="paOnFilter(true)" placeholder="${paEsc(t('paSearchPh'))}" /></div>
       <button class="btn ghost" onclick="paClearFilter()" style="align-self:flex-end;">${t('btnClearFilter')}</button>

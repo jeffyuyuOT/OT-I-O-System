@@ -61,7 +61,7 @@ function oeFiltered(){
 }
 function oeExportXlsx(){
   const aoa = [['Date', 'Item', 'Payee', 'Type', 'Purchase', 'Amount (Ex. GST)', 'GST', 'Total (Inc. GST)', 'Paid', 'Balance', 'Status']]
-    .concat(oeFiltered().map(en => { const i = en.info; return [en.date || '', en.name || '', en.payee || '', en.kind === 'rel' ? t('oeTypeRelated') : t('oeTypeStandalone'), en.kind === 'rel' ? [en.p.partyName, en.p.invoiceNo].filter(Boolean).join(' ') : '', i.ex, i.gst, i.total, i.paid, i.balance, t('invSt_' + i.status)]; }));
+    .concat(oeFiltered().map(en => { const i = en.info; return [en.date || '', en.name || '', en.payee || '', en.kind === 'rel' ? t('oeTypeRelated') : t('oeTypeStandalone'), en.kind === 'rel' ? [en.p.partyName, en.p.invoiceNo].filter(Boolean).join(' ') : '', i.ex, i.gst, i.total, i.paid, i.balance, t('paSt_' + i.status)]; }));
   accExportXlsx(aoa, 'Other Expenses', 'other_expenses', [12, 28, 22, 18, 26, 16, 10, 16, 12, 12, 12]);
 }
 function oeRender(){
@@ -109,7 +109,7 @@ function oeRender(){
       <div class="field"><label>${t('lblFromDate')}</label><input type="date" id="oeFlt_from" value="${oeEsc(f.from)}" onchange="oeOnFilter()" /></div>
       <div class="field"><label>${t('lblToDate')}</label><input type="date" id="oeFlt_to" value="${oeEsc(f.to)}" onchange="oeOnFilter()" /></div>
       <div class="field"><label>${t('paFltType')}</label>${sel('oeFlt_type', f.type, [['', t('invFltAll')], ['sa', t('oeTypeStandalone')], ['rel', t('oeTypeRelated')]])}</div>
-      <div class="field"><label>${t('invFltStatus')}</label>${sel('oeFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('invSt_unpaid')], ['partial', t('invSt_partial')], ['paid', t('invSt_paid')], ['overpaid', t('invSt_overpaid')]])}</div>
+      <div class="field"><label>${t('invFltStatus')}</label>${sel('oeFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('paSt_unpaid')], ['partial', t('paSt_partial')], ['paid', t('paSt_paid')], ['overpaid', t('paSt_overpaid')]])}</div>
       <div class="field" style="min-width:220px;"><label>${t('invFltSearch')}</label><input type="search" id="oeFlt_q" value="${oeEsc(f.q)}" oninput="oeOnFilter(true)" placeholder="${oeEsc(t('oeSearchPh'))}" /></div>
       <button class="btn ghost" onclick="oeClearFilter()" style="align-self:flex-end;">${t('btnClearFilter')}</button>
       <button class="btn ghost exp-btn" onclick="oeExportXlsx()" style="align-self:flex-end;">${t('accExportXlsx')}</button>
