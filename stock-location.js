@@ -408,7 +408,9 @@ function populateLocationPicker(idPrefix, productId){
   if(!sel) return;
   sel.dataset.productId = productId;
   const options = buildLocationTargetOptions(productId, null);
-  sel.innerHTML = options.map(o => `<option value="${o.value}">${escapeHtmlForPrint(o.label)}</option>`).join('');
+  sel.innerHTML = options.map(o => `<option value="${o.value}">${escapeHtmlForPrint(o.label)}</option>`).join('')
+    // 標準模式下也要能手動輸入位置:貨物有時候沒放在制訂的貨架上
+    + (stockLocationMode !== 'custom' ? `<option value="customText">${escapeHtmlForPrint(t('optCustomLocationText'))}</option>` : '');
   const primary = getPrimaryLocation(productId);
   sel.value = primary ? 'loc:' + primary.id : 'new';
   onLocationPickerTargetChange(idPrefix);
@@ -416,9 +418,10 @@ function populateLocationPicker(idPrefix, productId){
 function onLocationPickerTargetChange(idPrefix){
   const sel = document.getElementById(idPrefix + 'Select');
   const isLastPrimary = sel.value === 'lastPrimary';
+  const isCustomText = sel.value === 'customText';   // 標準模式下選「自訂位置」→ 顯示一格自由輸入
   const isNew = sel.value === 'new' || isLastPrimary;
   document.getElementById(idPrefix + 'StandardWrap').style.display = (isNew && stockLocationMode !== 'custom') ? 'grid' : 'none';
-  document.getElementById(idPrefix + 'CustomWrap').style.display = (isNew && stockLocationMode === 'custom') ? 'block' : 'none';
+  document.getElementById(idPrefix + 'CustomWrap').style.display = ((isNew && stockLocationMode === 'custom') || isCustomText) ? 'block' : 'none';
   if(isNew && stockLocationMode !== 'custom') applyStockLocationFieldVisibility(idPrefix);
   if(isLastPrimary){
     const p = products.find(x => x.id === sel.dataset.productId);
@@ -434,7 +437,8 @@ function onLocationPickerTargetChange(idPrefix){
   }
 }
 function buildLocationCodeFromPicker(idPrefix){
-  if(stockLocationMode === 'custom') return document.getElementById(idPrefix + 'CustomCode').value.trim();
+  const selEl = document.getElementById(idPrefix + 'Select');
+  if(stockLocationMode === 'custom' || (selEl && selEl.value === 'customText')) return document.getElementById(idPrefix + 'CustomCode').value.trim();
   const zone = document.getElementById(idPrefix + 'Zone').value.trim();
   const aisle = document.getElementById(idPrefix + 'Aisle').value.trim();
   const bay = document.getElementById(idPrefix + 'Bay').value.trim();
@@ -455,7 +459,7 @@ async function applyConversionLocationAssignment(idPrefix, productId, qty){
   let newCode = null;
   if(targetVal.startsWith('loc:')){
     destLoc = productLocations.find(l => l.id === targetVal.slice(4));
-  } else if(targetVal === 'new' || targetVal === 'lastPrimary'){
+  } else if(targetVal === 'new' || targetVal === 'lastPrimary' || targetVal === 'customText'){
     newCode = buildLocationCodeFromPicker(idPrefix);
     if(!newCode) return; // 沒填完整位置資訊,當作沒選,新庫存留在未分布
     destLoc = productLocations.find(l => l.productId === productId && l.locationCode === newCode);
@@ -465,11 +469,12 @@ async function applyConversionLocationAssignment(idPrefix, productId, qty){
       destLoc.qty += qty;
       await upsertProductLocation(destLoc);
     } else if(newCode){
-      const zone = document.getElementById(idPrefix + 'Zone') ? document.getElementById(idPrefix + 'Zone').value.trim() : '';
-      const aisle = document.getElementById(idPrefix + 'Aisle') ? document.getElementById(idPrefix + 'Aisle').value.trim() : '';
-      const bay = document.getElementById(idPrefix + 'Bay') ? document.getElementById(idPrefix + 'Bay').value.trim() : '';
-      const level = document.getElementById(idPrefix + 'Level') ? document.getElementById(idPrefix + 'Level').value.trim() : '';
-      const bin = document.getElementById(idPrefix + 'Bin') ? document.getElementById(idPrefix + 'Bin').value.trim() : '';
+      const isTxt = targetVal === 'customText';   // 手動輸入的位置:不帶 Zone/Aisle/Bay/Level/Bin
+      const zone = (!isTxt && document.getElementById(idPrefix + 'Zone')) ? document.getElementById(idPrefix + 'Zone').value.trim() : '';
+      const aisle = (!isTxt && document.getElementById(idPrefix + 'Aisle')) ? document.getElementById(idPrefix + 'Aisle').value.trim() : '';
+      const bay = (!isTxt && document.getElementById(idPrefix + 'Bay')) ? document.getElementById(idPrefix + 'Bay').value.trim() : '';
+      const level = (!isTxt && document.getElementById(idPrefix + 'Level')) ? document.getElementById(idPrefix + 'Level').value.trim() : '';
+      const bin = (!isTxt && document.getElementById(idPrefix + 'Bin')) ? document.getElementById(idPrefix + 'Bin').value.trim() : '';
       const newLoc = { id: genId(), productId, zone, aisle, bay, level, bin, locationCode: newCode, qty, photoUrl: null };
       productLocations.push(newLoc);
       await upsertProductLocation(newLoc);

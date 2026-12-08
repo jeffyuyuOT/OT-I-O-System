@@ -161,7 +161,9 @@ function itemSearchBatchRows(pid){
 }
 function itemSearchLocationHtml(p){
   const unit = isEsc(p.unit || '');
-  if(!isHasBatch()){
+  // 沒有批次紀錄的商品(沒開批次追蹤、或這個商品不是批次追蹤商品)→ 直接用「庫存分布」的位置資料,
+  // 否則會明明庫存分布有位置、這裡卻顯示「目前沒有庫存」。
+  if(!isHasBatch() || (typeof batchIsTracked === 'function' && !batchIsTracked(p.id))){
     const locs = productLocations.filter(l => l.productId === p.id && Number(l.qty) > 0).sort((a, b) => String(a.locationCode).localeCompare(String(b.locationCode)));
     if(!locs.length) return `<div class="empty-note">${t('itemSearchNoStock')}</div>`;
     return `<div style="overflow-x:auto;"><table class="stock-table"><thead><tr><th>${t('itemSearchColLocation')}</th><th class="num">${t('itemSearchColQty')}</th></tr></thead><tbody>

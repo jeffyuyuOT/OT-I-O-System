@@ -819,6 +819,9 @@ async function confirmConversion(){
     // 新增出來的批量商品如果要指派到「新增位置」,標準模式下要先檢查有沒有填完整,理由跟庫存
     // 分布頁面的「編輯位置」一樣:漏填會接出一個殘缺的位置代碼,事後看不出來哪裡漏填了。
     const destSelForChild = document.getElementById('conversionLocSelect');
+    if(destSelForChild && destSelForChild.value === 'customText' && !(document.getElementById('conversionLocCustomCode').value || '').trim()){
+      msg.className = 'msg error'; msg.textContent = t('errCustomLocationEmpty'); return;
+    }
     if(destSelForChild && (destSelForChild.value === 'new' || destSelForChild.value === 'lastPrimary')){
       const missingFields = getMissingStandardLocationFields('conversionLoc', '');
       if(missingFields.length > 0){
@@ -893,6 +896,9 @@ async function confirmConversion(){
   }
   // 新增出來的主商品如果要指派到「新增位置」,標準模式下一樣要先檢查有沒有填完整(同上)。
   const destSelForParent = document.getElementById('conversionLocSelect');
+  if(destSelForParent && destSelForParent.value === 'customText' && !(document.getElementById('conversionLocCustomCode').value || '').trim()){
+    msg.className = 'msg error'; msg.textContent = t('errCustomLocationEmpty'); return;
+  }
   if(destSelForParent && (destSelForParent.value === 'new' || destSelForParent.value === 'lastPrimary')){
     const missingFields = getMissingStandardLocationFields('conversionLoc', '');
     if(missingFields.length > 0){
