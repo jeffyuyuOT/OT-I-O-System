@@ -92,7 +92,7 @@ function paDue(p){
 function paInfo(p){
   const tt = paTotals(p), paid = paPaidOf(p.id);
   const balance = paR2(tt.total - paid);
-  const status = paid <= 0.004 ? 'unpaid' : (balance > 0.004 ? 'partial' : (balance < -0.004 ? 'overpaid' : 'paid'));
+  const status = paid <= 0.004 ? (Math.abs(tt.total) < 0.004 ? 'noamount' : 'unpaid') : (balance > 0.004 ? 'partial' : (balance < -0.004 ? 'overpaid' : 'paid'));
   return Object.assign({ paid, balance, status }, tt);
 }
 // ---- 跟進貨單相關的其他支出(運費、關稅…):各自一列,各自記付款(purchase_payments.purchase_id = 進貨單ID#支出ID) ----
@@ -109,7 +109,7 @@ function paExpInfo(p, x){
   else if(mode === 'ex'){ gst = gstBase * PA_GST_RATE; ex = a; total = a + gst; }
   else { gst = gstBase * PA_GST_RATE / (1 + PA_GST_RATE); total = a; ex = a - gst; }
   const paid = paPaidOf(x.key), balance = paR2(total - paid);
-  const status = paid <= 0.004 ? 'unpaid' : (balance > 0.004 ? 'partial' : (balance < -0.004 ? 'overpaid' : 'paid'));
+  const status = paid <= 0.004 ? (Math.abs(total) < 0.004 ? 'noamount' : 'unpaid') : (balance > 0.004 ? 'partial' : (balance < -0.004 ? 'overpaid' : 'paid'));
   return { paid, balance, status, ex: paR2(ex), gst: paR2(gst), total: paR2(total), unset: (!e.importGst && e.gst !== true && e.gst !== false) ? 1 : 0 };
 }
 // 外幣支出一律用澳幣(系統幣種)顯示;旁邊的 ⓘ 點開可看原幣金額與當時的匯率
@@ -139,7 +139,7 @@ async function paSetChecked(id, on){
   catch(e){ console.error(e); if(prev) p.priceCheck = prev; else delete p.priceCheck; showInfoModal(t('invPaidFailed')); }
 }
 function paStatusBadge(st){
-  const col = { paid: ['#e7f6ec', '#1d7a3c'], partial: ['#fff4dc', '#9a6a00'], unpaid: ['#eef0f3', '#555'], overpaid: ['#efe6fb', '#6b3fa0'] }[st] || ['#eee', '#555'];
+  const col = { paid: ['#e7f6ec', '#1d7a3c'], partial: ['#fff4dc', '#9a6a00'], unpaid: ['#eef0f3', '#555'], noamount: ['#f4f4f2', '#999'], overpaid: ['#efe6fb', '#6b3fa0'] }[st] || ['#eee', '#555'];
   return `<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;background:${col[0]};color:${col[1]};white-space:nowrap;">${paEsc(t('paSt_' + st))}</span>`;
 }
 
@@ -453,7 +453,7 @@ function paRenderList(){
       <div class="field"><label>${t('lblFromDate')}</label><input type="date" id="paFlt_from" value="${paEsc(f.from)}" onchange="paOnFilter()" /></div>
       <div class="field"><label>${t('lblToDate')}</label><input type="date" id="paFlt_to" value="${paEsc(f.to)}" onchange="paOnFilter()" /></div>
       <div class="field"><label>${t('paColSupplier')}</label>${sel('paFlt_sup', f.sup, [['', t('invFltAll')]].concat(sups.map(x => [x, x])))}</div>
-      <div class="field"><label>${t('invFltStatus')}</label>${sel('paFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('paSt_unpaid')], ['partial', t('paSt_partial')], ['paid', t('paSt_paid')], ['overpaid', t('paSt_overpaid')]])}</div>
+      <div class="field"><label>${t('invFltStatus')}</label>${sel('paFlt_status', f.status, [['', t('invFltAll')], ['unpaid', t('paSt_unpaid')], ['noamount', t('paSt_noamount')], ['partial', t('paSt_partial')], ['paid', t('paSt_paid')], ['overpaid', t('paSt_overpaid')]])}</div>
       <div class="field"><label>${t('paChkFilter')}</label>${sel('paFlt_chk', f.chk, [['', t('invFltAll')], ['pending', t('paChkPending')], ['checked', t('paChkChecked')]])}</div>
       <div class="field" style="min-width:220px;"><label>${t('invFltSearch')}</label><input type="search" id="paFlt_q" value="${paEsc(f.q)}" oninput="paOnFilter(true)" placeholder="${paEsc(t('paSearchPh'))}" /></div>
       <button class="btn ghost" onclick="paClearFilter()" style="align-self:flex-end;">${t('btnClearFilter')}</button>
