@@ -343,6 +343,12 @@ function renderProductEditModalBody(p, opts){
       </label>
     </div>
     ` : ''}
+    ${isChild ? (() => { const par = products.find(x => x.id === (p.parentId || addingChildParentId)); return `<div class="field-block">
+      <label style="display:flex;align-items:center;gap:6px;cursor:not-allowed;font-weight:400;opacity:.75;">
+        <input type="checkbox" disabled ${par && par.nonStock === true ? 'checked' : ''} />
+        <span>${t('fieldProductNonStock')}<span style="color:var(--ink-soft);font-weight:400;"> ${tf('nonStockFollowParent', { name: par ? par.name : '' })}</span></span>
+      </label>
+    </div>`; })() : ''}
     ${!isChild ? `<div class="field-block">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400;">
         <input type="checkbox" id="editProdNonStock" ${p.nonStock === true ? 'checked' : ''} onchange="onProdNonStockToggle(this)" />
