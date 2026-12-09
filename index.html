@@ -4267,7 +4267,19 @@ function computePendingReserved(productId){
 // 已經預訂走的量。庫存總量(computeTotalStock)本身不會因為有待處理訂單就減少,只有在訂單
 // 「核對」通過、真的扣庫存的那一刻才會變動;但下訂單當下要先扣掉別人還沒核對的預訂量,才不會
 // 大家都訂到同一批貨。
+// 非庫存商品(商品編輯的「非庫存商品」勾選):系統接單、別處出貨,不管理庫存量——訂貨/併入訂單/
+// 出貨時都不檢查庫存,庫存總覽也不顯示庫存量;出貨紀錄與訂單匯出的數量統計照常。
+// 批量商品跟著主商品一起算(批量商品本身沒有自己的勾選)。
+function isNonStockProduct(productId){
+  const p = products.find(x => x.id === productId);
+  if(!p) return false;
+  if(p.nonStock === true) return true;
+  if(p.parentId){ const par = products.find(x => x.id === p.parentId); return !!(par && par.nonStock === true); }
+  return false;
+}
+const NONSTOCK_UNLIMITED = 1e9;   // 非庫存商品的「可訂數量」:視為不限量
 function computeAvailableForOrder(productId){
+  if(isNonStockProduct(productId)) return NONSTOCK_UNLIMITED;
   return computeTotalStock(productId) - computePendingReserved(productId);
 }
 
