@@ -92,11 +92,12 @@ function renderStockCards(){
     // 對不起來——子列要改用已經換算回自己單位的 avgDisplayValue,才能跟自己的庫存量一起算天數。
     const avgForGauge = isSubRow ? avgDisplayValue : avg;
     const remain = daysRemaining(gaugeStock, avgForGauge);
-    const gauge = gaugeInfo(remain);
+    const nonStock = isNonStockProduct(p.id);   // 非庫存商品:不顯示庫存量/安全庫存/可撐天數
+    const gauge = nonStock ? { pct: 100, cls: 'none', label: '—', color: 'var(--ink-soft)' } : gaugeInfo(remain);
     // 「包含進貨預估」:把已儲存預估表記錄裡這個商品家族的預計進貨量加進庫存可撐(只換算顯示的數字,
     // 燈號/篩選仍以實際庫存為準);滑鼠移上去顯示實際可撐跟包含了哪幾份預估表。
     let remainLabel = gauge.label, remainTitle = '';
-    if(stockIncludePending && !isSubRow){
+    if(stockIncludePending && !isSubRow && !nonStock){
       const pendAnchor = basisParent || (!p.parentId ? p : null);
       const pend = pendAnchor ? getPendingForecastFor(pendAnchor) : null;
       if(pend && pend.total > 0){
@@ -122,14 +123,14 @@ function renderStockCards(){
       avgLabel = '—';
     }
 
-    const belowSafety = (safetyStockRaw !== null && safetyStockRaw !== undefined && !isNaN(safetyStockRaw) && gaugeStock < safetyStockRaw * avgForGauge);
+    const belowSafety = !nonStock && (safetyStockRaw !== null && safetyStockRaw !== undefined && !isNaN(safetyStockRaw) && gaugeStock < safetyStockRaw * avgForGauge);
     const safetyStockQty = (safetyStockRaw !== null && safetyStockRaw !== undefined && !isNaN(safetyStockRaw))
       ? safetyStockRaw * avgForGauge
       : null;
     const safetyDisplayValue = (safetyStockQty !== null)
       ? (isSubRow || weight === 1 ? safetyStockQty : safetyStockQty / weight)
       : null;
-    const safetyText = safetyDisplayValue !== null
+    const safetyText = nonStock ? '—' : safetyDisplayValue !== null
       ? (weight === 1 ? safetyDisplayValue.toFixed(1) : formatMultipackQty(safetyDisplayValue))
       : '—';
     const safetyTitle = (safetyStockRaw !== null && safetyStockRaw !== undefined && !isNaN(safetyStockRaw))
@@ -160,8 +161,8 @@ function renderStockCards(){
         <td class="row-check"><input type="checkbox" ${selectedProductIds.has(p.id) ? 'checked' : ''} onchange="toggleSelectProduct('${p.id}', this.checked)" /></td>
         <td class="row-indicator"><span class="dot dot-${gauge.cls}" title="${gauge.label}"></span></td>
         <td class="row-name" style="${isSubRow ? 'padding-left:26px;' : ''}">${p.sku ? `<span class="sku-tooltip-trigger" data-sku="${p.sku.replace(/"/g,'&quot;')}">${p.name}</span>` : p.name}${p.photoUrl ? `<span class="del-link" title="${t('btnViewPhoto')}" onclick="openProductPhotoModal('${p.id}')" style="margin-left:4px;">📷</span>` : ''}${expandArrow}<span class="row-unit">${p.unit}</span>${expiryBadge}${p.barcode ? `<span title="${tf('barcodeValueTitle', {barcode: p.barcode})}" style="margin-left:4px;">🏷️</span>` : ''}${p.hidden ? `<span class="hidden-badge">${t('hiddenBadge')}</span>` : ''}${p.orderable ? `<span class="orderable-badge">${t('orderableBadge')}</span>` : ''}</td>
-        <td class="row-num row-stock-own"><span class="td-mobile-label">${t('colStock')}</span>${stock}</td>
-        <td class="row-num row-stock-total"><span class="td-mobile-label">${t('colTotalStock')}</span><span class="row-value-line">${isSubRow ? '—' : totalStockDisplay}<span class="row-edit-cart">${editCartLinks}</span></span></td>
+        <td class="row-num row-stock-own"><span class="td-mobile-label">${t('colStock')}</span>${nonStock ? `<span style="color:var(--ink-soft);font-size:11.5px;">${t('nonStockCell')}</span>` : stock}</td>
+        <td class="row-num row-stock-total"><span class="td-mobile-label">${t('colTotalStock')}</span><span class="row-value-line">${(isSubRow || nonStock) ? '—' : totalStockDisplay}<span class="row-edit-cart">${editCartLinks}</span></span></td>
         <td class="row-num row-avg" ${avgTitle ? `title="${avgTitle}"` : ''}><span class="td-mobile-label">${t('colAvgOut')}</span>${avgLabel}</td>
         <td class="row-num row-safety ${belowSafety ? 'row-below-safety' : ''}" ${safetyTitle ? `title="${safetyTitle}"` : ''}><span class="td-mobile-label">${t('colSafety')}</span><span class="row-value-line">${safetyText}${belowSafety ? ' ⚠' : ''}<span class="row-remain-inline ${!isSubRow ? `row-${gauge.cls}` : ''}" ${remainTitle ? `title="${remainTitle.replace(/"/g,'&quot;')}" data-tip="${remainTitle.replace(/"/g,'&quot;')}" onclick="showStockRemainTip(this)" style="cursor:pointer;text-decoration:underline dotted;"` : ''}>${isSubRow ? '' : remainLabel}</span></span></td>
         <td class="row-remain ${!isSubRow ? `row-${gauge.cls}` : ''}" ${remainTitle ? `title="${remainTitle.replace(/"/g,'&quot;')}" data-tip="${remainTitle.replace(/"/g,'&quot;')}" onclick="showStockRemainTip(this)"` : ''}><span class="td-mobile-label">${t('colRemain')}</span>${isSubRow ? '—' : remainLabel}</td>
@@ -192,6 +193,7 @@ function renderStockCards(){
     if(searchQ) items = items.filter(p => productFamilyMatchesSearch(p, searchQ));
     if(statusFilter){
       items = items.filter(p => {
+        if(isNonStockProduct(p.id)) return false;   // 非庫存商品沒有庫存燈號
         const gaugeStock = computeTotalStock(p.id);
         const { avg } = getEffectiveAvg(p, now);
         const remain = daysRemaining(gaugeStock, avg);
@@ -390,6 +392,7 @@ function toggleSelectAllProducts(checked){
   if(sq) visible = visible.filter(p => { const root = p.parentId ? products.find(x => x.id === p.parentId) : p; return root ? productFamilyMatchesSearch(root, sq) : false; });
   if(statusFilter){
     visible = visible.filter(p => {
+      if(isNonStockProduct(p.id)) return false;
       const stock = computeStock(p.id);
       const { avg } = getEffectiveAvg(p, now);
       const remain = daysRemaining(stock, avg);

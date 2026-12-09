@@ -144,7 +144,7 @@ function itemSearchRenderDetail(){
         <div style="font-size:20px;font-weight:700;margin-bottom:4px;">${isEsc(p.name)}</div>
         <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">${p.sku ? 'SKU ' + isEsc(p.sku) : ''}${p.sku && p.barcode ? ' · ' : ''}${p.barcode ? t('fieldBarcode') + ' ' + isEsc(p.barcode) : ''}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:120px;"><div style="font-size:11px;color:var(--ink-soft);">${t('itemSearchStock')}</div><div style="font-size:18px;font-weight:700;">${isQty(stock)} ${unit}</div></div>
+          <div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:120px;"><div style="font-size:11px;color:var(--ink-soft);">${t('itemSearchStock')}</div><div style="font-size:18px;font-weight:700;">${isNonStockProduct(p.id) ? t('nonStockCell') : isQty(stock) + ' ' + unit}</div></div>
           ${canPrice ? `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:120px;"><div style="font-size:11px;color:var(--ink-soft);">${t('itemSearchPrice')}</div><div style="font-size:18px;font-weight:700;">${itemSearchPriceText(p.id)}</div></div>` : ''}
         </div>
         ${isLogAllowed() ? `<div style="margin-top:10px;"><button class="btn ghost" onclick="itemSearchGoLog('${isEsc(p.id)}')">${t('itemSearchTxLog')}</button></div>` : ''}

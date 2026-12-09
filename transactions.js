@@ -1587,7 +1587,7 @@ async function confirmTxImport(){
   });
   const negativeResults = Object.keys(stockImpact)
     .map(productId => ({ productId, delta: stockImpact[productId], currentStock: computeStock(productId) }))
-    .filter(r => r.currentStock + r.delta < 0);
+    .filter(r => r.currentStock + r.delta < 0 && !isNonStockProduct(r.productId));
   if(negativeResults.length > 0){
     const lines = negativeResults.map(r => {
       const p = products.find(pp => pp.id === r.productId);
@@ -2520,6 +2520,7 @@ async function submitNewOrderFlowCore(action, date, msg){
     // 切換成主商品出貨,所以看總量)。併入待處理訂單不扣庫存,不需要檢查。
     const insufficient = txBatchItems
       .filter(it => it.qty > 0)
+      .filter(it => !isNonStockProduct(it.productId))
       .map(it => ({ ...it, available: computeTotalStock(it.productId) - computePendingReserved(it.productId) }))
       .filter(it => it.qty > it.available);
     if(insufficient.length > 0){
@@ -2833,11 +2834,11 @@ async function submitLoadCompletedFlow(date, msg){
   // 這樣才不會等到確認視窗按下確定、開始逐筆呼叫 RPC 之後才發現某一筆不夠,變成一半套用成功、
   // 一半失敗的尷尬狀態。減少數量/刪除不會有庫存不夠的問題,不用檢查。
   const insufficientQtyChanges = pendingQtyChanges
-    .filter(({ item, newQty }) => newQty > item.qty)
+    .filter(({ item, newQty }) => newQty > item.qty && !isNonStockProduct(item.productId))
     .map(({ item, newQty }) => ({ item, newQty, delta: newQty - item.qty, available: computeTotalStock(item.productId) - computePendingReserved(item.productId) }))
     .filter(x => x.delta > x.available);
   { // 訂單裡沒有的新品項:同樣要在確認前先檢查庫存(之前拖到儲存途中才檢查,前面的改動已經套用了)
-    const insNew = newItems.filter(it => it.qty > 0).map(it => ({ it, available: computeTotalStock(it.productId) - computePendingReserved(it.productId) })).filter(x => x.it.qty > x.available);
+    const insNew = newItems.filter(it => it.qty > 0 && !isNonStockProduct(it.productId)).map(it => ({ it, available: computeTotalStock(it.productId) - computePendingReserved(it.productId) })).filter(x => x.it.qty > x.available);
     if(insNew.length > 0){
       msg.className = 'msg error';
       msg.textContent = `⚠ ${insNew.map(x => `「${x.it.name}」需要 ${x.it.qty} ${x.it.unit},庫存剩 ${Math.max(0, x.available)} ${x.it.unit}`).join('; ')}`;
@@ -2989,7 +2990,7 @@ async function submitLoadCompletedFlow(date, msg){
 
     if(newItems.length > 0){
       const insufficient = newItems
-        .filter(it => it.qty > 0)
+        .filter(it => it.qty > 0 && !isNonStockProduct(it.productId))
         .map(it => ({ ...it, available: computeTotalStock(it.productId) - computePendingReserved(it.productId) }))
         .filter(it => it.qty > it.available);
       if(insufficient.length > 0){

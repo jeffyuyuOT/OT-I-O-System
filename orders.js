@@ -397,7 +397,7 @@ function renderCartTable(items){
     return;
   }
   const rows = items.map(it => {
-    const stock = computeStock(it.productId);
+    const stock = isNonStockProduct(it.productId) ? NONSTOCK_UNLIMITED : computeStock(it.productId);
     const product = products.find(p => p.id === it.productId);
     const isMultipack = !!(product && product.parentId);
     return `
@@ -520,6 +520,7 @@ async function confirmOrderFromCart(){
   Object.keys(qtyByProduct).forEach(productId => {
     const p = products.find(pp => pp.id === productId);
     if(!p) return;
+    if(isNonStockProduct(productId)) return;   // 非庫存商品不檢查庫存
     const trueAvailable = Math.max(0, computeTotalStock(productId) - (globalReserved[productId] || 0));
     if(qtyByProduct[productId] > trueAvailable){
       oversellErrors.push(tf('errQtyExceedsAvailableOrder', { name: p.name, qty: qtyByProduct[productId], stock: trueAvailable }));

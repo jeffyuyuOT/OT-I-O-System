@@ -935,10 +935,10 @@ function getForecastBaseItems(){
 function getForecastDisplayItems(){
   const base = getForecastBaseItems();
   const baseIds = new Set(base.map(p => p.id));
-  const items = base.filter(p => !forecastRemovedIds.has(p.id));
+  const items = base.filter(p => !forecastRemovedIds.has(p.id) && p.nonStock !== true);   // 非庫存商品不管庫存,不列入進貨預估
   forecastAddedIds.forEach(id => {
     if(baseIds.has(id)) return;
-    const p = products.find(x => x.id === id && !x.parentId && !x.hidden);
+    const p = products.find(x => x.id === id && !x.parentId && !x.hidden && x.nonStock !== true);
     if(p) items.push(p);
   });
   return items.slice().sort(compareProductsBySortMode);

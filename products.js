@@ -343,9 +343,21 @@ function renderProductEditModalBody(p, opts){
       </label>
     </div>
     ` : ''}
+    ${isChild ? (() => { const par = products.find(x => x.id === (p.parentId || addingChildParentId)); return `<div class="field-block">
+      <label style="display:flex;align-items:center;gap:6px;cursor:not-allowed;font-weight:400;opacity:.75;">
+        <input type="checkbox" disabled ${par && par.nonStock === true ? 'checked' : ''} />
+        <span>${t('fieldProductNonStock')}<span style="color:var(--ink-soft);font-weight:400;"> ${tf('nonStockFollowParent', { name: par ? par.name : '' })}</span></span>
+      </label>
+    </div>`; })() : ''}
+    ${!isChild ? `<div class="field-block">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400;">
+        <input type="checkbox" id="editProdNonStock" ${p.nonStock === true ? 'checked' : ''} onchange="onProdNonStockToggle(this)" />
+        <span>${t('fieldProductNonStock')}<span style="color:var(--ink-soft);font-weight:400;"> ${t('fieldProductNonStockHint')}</span></span>
+      </label>
+    </div>` : ''}
     ${(typeof batchActive === 'function' && batchActive()) ? `<div class="field-block">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400;">
-        <input type="checkbox" id="editProdBatchTrack" ${p.batchTrack === false ? '' : 'checked'} />
+        <input type="checkbox" id="editProdBatchTrack" ${(p.batchTrack === false || p.nonStock === true) ? '' : 'checked'} ${p.nonStock === true ? 'disabled' : ''} />
         <span>${t('fieldProductBatchTrack')}<span style="color:var(--ink-soft);font-weight:400;"> ${t('fieldProductBatchTrackHint')}</span></span>
       </label>
     </div>` : ''}
@@ -560,6 +572,8 @@ async function saveProductEditModal(){
       gst: (() => { const v = (document.getElementById('editProdGst') || {}).value; return v === 'y' ? true : (v === 'n' ? false : undefined); })(),
       reportCategory: ((document.getElementById('editProdReportCategory') || {}).value || '') || undefined,
       addedByAcct: addingProductFromAcct ? true : undefined,
+      nonStock: ((document.getElementById('editProdNonStock') || {}).checked) ? true : undefined,
+      batchTrack: ((document.getElementById('editProdNonStock') || {}).checked) ? false : undefined,
       orderPageRemark: orderPageRemark || undefined,
       barcode: barcode || undefined,
       photoUrl: editingProductPhotoUrl || undefined,
@@ -595,8 +609,11 @@ async function saveProductEditModal(){
     if(gstEl){ if(gstEl.value === 'y') p.gst = true; else if(gstEl.value === 'n') p.gst = false; else delete p.gst; }
     const rcEl = document.getElementById('editProdReportCategory');
     if(rcEl){ if(rcEl.value) p.reportCategory = rcEl.value; else delete p.reportCategory; }
+    const nonStockEl = document.getElementById('editProdNonStock');
+    if(nonStockEl && !isChild){ if(nonStockEl.checked) p.nonStock = true; else delete p.nonStock; }
     const batchTrkEl = document.getElementById('editProdBatchTrack');
-    if(batchTrkEl){ if(batchTrkEl.checked) delete p.batchTrack; else p.batchTrack = false; }
+    if(p.nonStock === true) p.batchTrack = false;
+    else if(batchTrkEl){ if(batchTrkEl.checked) delete p.batchTrack; else p.batchTrack = false; }
     const noAcctEl = document.getElementById('editProdNoAcct');
     if(noAcctEl){ if(noAcctEl.checked) p.noAccounting = true; else delete p.noAccounting; }
     const showInTotalEl = document.getElementById('editProdShowInTotal');
@@ -1395,6 +1412,14 @@ function handleShowInTotalToggle(checkboxEl, productId){
   // 兩個以上候選,跳出視窗讓使用者自己選。選擇視窗開著期間先讓 checkbox 維持未勾選的畫面狀態,
   // 如果使用者按「取消」不選,cancelShowInTotalPicker() 會把 checkbox 復原成勾選。
   openShowInTotalPickerModal(checkboxEl, visibleCandidates);
+}
+
+// 商品視窗勾「非庫存商品」→ 批次追蹤取消勾選並鎖住;取消勾選則解鎖(不自動恢復批次追蹤)
+function onProdNonStockToggle(el){
+  const trk = document.getElementById('editProdBatchTrack');
+  if(!trk) return;
+  if(el.checked){ trk.checked = false; trk.disabled = true; }
+  else { trk.disabled = false; }
 }
 
 // 商品視窗勾「不入公司帳」→ 「會計匯出不顯示」跟著勾選並鎖住,模式固定「整個家族都不顯示」;取消勾選則解鎖(不自動取消會計不匯出)
