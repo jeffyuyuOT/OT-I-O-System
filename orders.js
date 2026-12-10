@@ -1471,16 +1471,16 @@ async function printOrderDocument(orderId, opts){
   // 空出這一欄);已完成訂單本來沒有這種備註欄,加在最右邊。兩邊都是「整張單子完全沒有任何一項
   // 商品有備註」才整欄隱藏,不是逐列判斷──某一列沒有備註,那一列的儲存格照樣印出來(空白),
   // 只是整欄的表頭/欄位在沒人填的時候才不出現。
-  // Picking Slip(includeCheck)的附註,除了訂貨時加的備註,還會接上「快捷清單」裡設定的「在 picking slip 附註顯示內容」
+  // Picking Slip(includeCheck):快捷清單裡設定的「在 Picking Slip Check 欄顯示內容」
   // (客製功能 quickListPickingSlipNote,見 quick-lists.js 的 getQuickListPickingNoteForProduct),用逗號隔開。
   function itemNoteFor(it){
-    const parts = [];
-    if(it.note) parts.push(it.note);
-    if(includeCheck && typeof getQuickListPickingNoteForProduct === 'function'){
-      const qn = getQuickListPickingNoteForProduct(it.productId);
-      if(qn) parts.push(qn);
-    }
-    return parts.length ? escapeHtmlForPrint(parts.join(', ')) : '';
+    // 附註欄只放訂貨時加的備註;快捷清單的「Picking Slip Check 欄顯示內容」改印在 Check 欄裡(checkCellFor)
+    return it.note ? escapeHtmlForPrint(it.note) : '';
+  }
+  function checkCellFor(it){
+    if(!includeCheck || typeof getQuickListPickingNoteForProduct !== 'function') return '';
+    const qn = getQuickListPickingNoteForProduct(it.productId);
+    return qn ? escapeHtmlForPrint(qn) : '';
   }
   const hasAnyNote = items.some(it => itemNoteFor(it));
   const nsRowsHtml = () => nsItems.map(it => buildPrintRow(it, undefined, '')).join('');
@@ -1503,7 +1503,7 @@ async function printOrderDocument(orderId, opts){
       ${(includeCheck && stockLocationShowOnPickingSlip) ? `<td class="location-col">${locationCell}</td>` : ''}
       <td class="qty-col" style="text-align:right;">${displayQty}</td>
       <td class="unit-col">${escapeHtmlForPrint(it.unit)}</td>
-      ${includeCheck ? `<td class="check-col"></td>` : ''}
+      ${includeCheck ? `<td class="check-col"${checkCellFor(it) ? ' style="font-size:11px;line-height:1.2;"' : ''}>${checkCellFor(it)}</td>` : ''}
       ${pickingNoteTd}
       ${(includeCheck && hasFeature('pickingSlipQtyReference')) ? `<td class="borderless-col">${cartonRefFor(it)}</td>` : ''}
       ${completedNoteTd}
