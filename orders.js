@@ -1526,6 +1526,27 @@ async function printOrderDocument(orderId, opts){
   const cartonTh = (includeCheck && hasFeature('pickingSlipQtyReference')) ? `<th class="borderless-col"></th>` : '';
   const completedNoteTh = (!includeCheck && hasAnyNote) ? `<th class="fit-col">${escapeHtmlForPrint('Note')}</th>` : '';
 
+  // 固定欄寬(設定頁「Picking Slip 欄寬」):只套用在 Picking Slip(includeCheck);附註欄佔剩下的寬度
+  let pkColgroup = '', pkTableStyle = '', pkTableClass = '';
+  if(includeCheck && pickingSlipColWidths && pickingSlipColWidths.enabled){
+    const w = pickingSlipColWidths;
+    const showLoc = !!stockLocationShowOnPickingSlip, showCtn = hasFeature('pickingSlipQtyReference');
+    const cols = [];
+    if(includeSku) cols.push(['sku', w.sku]);
+    cols.push(['name', w.name]);
+    if(showLoc) cols.push(['location', w.location]);
+    cols.push(['qty', w.qty], ['unit', w.unit], ['check', w.check]);
+    if(hasAnyNote) cols.push(['note', null]);
+    if(showCtn) cols.push(['carton', w.carton]);
+    const fixedSum = cols.reduce((a, c) => a + (c[1] || 0), 0);
+    const noteW = Math.max(20, 190 - fixedSum);
+    cols.forEach(c => { if(c[0] === 'note') c[1] = noteW; });
+    const total = cols.reduce((a, c) => a + c[1], 0);
+    pkColgroup = '<colgroup>' + cols.map(c => `<col style="width:${c[1]}mm">`).join('') + '</colgroup>';
+    pkTableStyle = ` style="table-layout:fixed;width:${total}mm;"`;
+    pkTableClass = ' class="pk-fixed"';
+  }
+
   const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -1549,7 +1570,9 @@ async function printOrderDocument(orderId, opts){
   .location-col{ width:1%; white-space:nowrap; }
   .fit-col{ width:1%; white-space:nowrap; }
   /* 附註欄:太長要自己換行,最寬佔整張表約四分之一;不然附註會把欄位撐到整張表那麼寬,商品名稱等其他欄被擠得很窄、列變很高,還會因為超出紙張寬度被縮小印刷(連分頁數都跟預估的不一樣) */
+  .pk-fixed th, .pk-fixed td{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
   .note-wrap-col{ width:24%; max-width:24%; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+  .pk-fixed .note-wrap-col{ width:auto; max-width:none; }
 </style>
 </head>
 <body>
@@ -1558,7 +1581,7 @@ async function printOrderDocument(orderId, opts){
   <div class="meta">${escapeHtmlForPrint('Date')}: ${order.date || ''}</div>
   <div class="meta">${escapeHtmlForPrint('Customer')}: ${escapeHtmlForPrint(order.partyName)}</div>
   ${(order.note && !includeCheck) ? `<div class="meta">${escapeHtmlForPrint('Note')}: ${escapeHtmlForPrint(order.note)}</div>` : ''}
-  <table>
+  <table${pkTableClass}${pkTableStyle}>${pkColgroup}
     <thead><tr>${skuTh}<th>${escapeHtmlForPrint('Product Name')}</th>${locationTh}<th class="qty-col">${escapeHtmlForPrint('Qty')}</th><th class="unit-col">${escapeHtmlForPrint('Unit')}</th>${checkTh}${pickingNoteTh}${cartonTh}${completedNoteTh}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>

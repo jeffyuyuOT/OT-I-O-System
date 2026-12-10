@@ -365,6 +365,7 @@ function updateMultipackSettingsUI(){
   });
   const slpToggle = document.getElementById('stockLocationShowOnPickingSlipToggle');
   if(slpToggle) slpToggle.checked = stockLocationShowOnPickingSlip;
+  if(typeof pkInit === 'function') pkInit();
   // 客製化功能模組(ot-custom-features.js)沒帶的話,對應的設置選項直接隱藏不顯示——
   // 行為固定用預設值(見 loadData() 裡對應的 else 分支)。
   const slPrintSection = document.getElementById('stockLocationPrintSection');
@@ -1558,3 +1559,89 @@ Object.assign(I18N.en, {
   confirmClearAllSettingsNote: 'All settings are also reset to defaults: report categories and account codes, default currency, average cost method, Sell price settings, Invoice format and company details, etc. These settings are included in a full backup, so restoring a backup brings them back.',
   confirmClearDataKeepWarning: '⚠ This will permanently delete {products} product(s), {transactions} transaction(s), {orders} order(s), {logs} log entry(ies), {parties} customer(ies), {suppliers} purchase supplier(s), {emails} accounting email(s), plus invoices, credit notes, prepayments, purchase payments, other expenses, purchase forecast records, batches, stock locations, the receipt-scan database, and the report categories and account codes. The order number restarts from #000001.\n\nKept: default currency, common currencies, average cost method, Sell price settings, Invoice format and company details, batch expiry warning days. Continue?'
 });
+
+
+// ============================================================
+// Picking Slip 欄寬模擬器:設定頁拖滑桿即時預覽,存起來之後列印(orders.js)就用固定欄寬。
+// 單位毫米;附註欄不設定,佔「紙張可用寬度 − 其他欄合計」(至少 PK_NOTE_MIN)。
+// ============================================================
+const PK_PAGE_MM = 190;   // A4 直式扣掉邊界之後大約的可用寬度
+const PK_NOTE_MIN = 20;
+const PK_COLS = [
+  { k: 'sku',      label: 'SKU',            def: 34, min: 12, max: 80 },
+  { k: 'name',     label: 'Product Name',   def: 60, min: 20, max: 110 },
+  { k: 'location', label: 'Stock Location', def: 26, min: 12, max: 70 },
+  { k: 'qty',      label: 'Qty',            def: 12, min: 8,  max: 30 },
+  { k: 'unit',     label: 'Unit',           def: 14, min: 8,  max: 40 },
+  { k: 'check',    label: 'Check',          def: 12, min: 8,  max: 30 },
+  { k: 'carton',   label: 'CTN ref',        def: 22, min: 8,  max: 50 }
+];
+let pkDraft = null;
+function pkDefaults(){ const d = { enabled: false }; PK_COLS.forEach(c => { d[c.k] = c.def; }); return d; }
+function pkNoteWidth(w){ return Math.max(PK_NOTE_MIN, PK_PAGE_MM - PK_COLS.reduce((a, c) => a + (Number(w[c.k]) || 0), 0)); }
+function pkInit(){
+  pkDraft = Object.assign(pkDefaults(), pickingSlipColWidths || {});
+  const en = document.getElementById('pkEnabled'); if(en) en.checked = !!pkDraft.enabled;
+  const box = document.getElementById('pkSliders'); if(!box) return;
+  box.innerHTML = PK_COLS.map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+    <span style="width:104px;">${c.label}</span>
+    <input type="range" id="pkR_${c.k}" min="${c.min}" max="${c.max}" step="1" value="${pkDraft[c.k]}" oninput="pkOnSlide('${c.k}', this.value)" style="flex:1;padding:0;" />
+    <span id="pkV_${c.k}" style="width:48px;text-align:right;">${pkDraft[c.k]} mm</span></label>`).join('');
+  pkRenderPreview();
+}
+function pkOnSlide(k, v){
+  pkDraft[k] = Number(v);
+  const lab = document.getElementById('pkV_' + k); if(lab) lab.textContent = v + ' mm';
+  pkRenderPreview();
+}
+function pkOnEnabledChange(on){ pkDraft.enabled = !!on; }
+function pkResetDraft(){
+  const keep = pkDraft ? !!pkDraft.enabled : false;
+  pkDraft = Object.assign(pkDefaults(), { enabled: keep });
+  pkInit();
+}
+function pkSampleRows(){
+  const roots = (products || []).filter(p => !p.parentId);
+  const bySku = roots.slice().sort((a, b) => String(b.sku || '').length - String(a.sku || '').length)[0];
+  const byName = roots.slice().sort((a, b) => String(b.name || '').length - String(a.name || '').length)[0];
+  const rows = [];
+  if(bySku) rows.push({ sku: bySku.sku || '', name: bySku.name || '', loc: '6號貨櫃進門左手邊底', qty: 12, unit: bySku.unit || '', note: 'Pack separately, fragile', ctn: '2 CTN & 4B' });
+  if(byName && byName !== bySku) rows.push({ sku: byName.sku || '', name: byName.name || '', loc: 'A-01-02', qty: 120, unit: byName.unit || '', note: '', ctn: '' });
+  rows.push({ sku: 'J-Box-Sample', name: 'Sample Product (remark)', loc: 'B-02', qty: 3, unit: 'Box', note: 'Deliver before 9am, call customer when arriving at the loading dock', ctn: '' });
+  return rows;
+}
+function pkRenderPreview(){
+  const box = document.getElementById('pkPreview'); if(!box || !pkDraft) return;
+  const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const note = pkNoteWidth(pkDraft);
+  const sum = PK_COLS.reduce((a, c) => a + pkDraft[c.k], 0);
+  const total = sum + note;
+  const cell = 'padding:7px 10px;border:1px solid #999;font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;color:#111;';
+  const bl = 'padding:7px 10px;font-size:12px;color:#555;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;';
+  const W = k => `<col style="width:${pkDraft[k]}mm">`;
+  const rows = pkSampleRows().map(r => `<tr>
+    <td style="${cell}">${esc(r.sku)}</td><td style="${cell}">${esc(r.name)}</td><td style="${cell}">${esc(r.loc)}</td>
+    <td style="${cell}text-align:right;">${esc(r.qty)}</td><td style="${cell}">${esc(r.unit)}</td><td style="${cell}"></td>
+    <td style="${bl}">${esc(r.note)}</td><td style="${bl}">${esc(r.ctn)}</td></tr>`).join('');
+  box.innerHTML = `<table style="table-layout:fixed;border-collapse:collapse;width:${total}mm;">
+    <colgroup>${W('sku')}${W('name')}${W('location')}${W('qty')}${W('unit')}${W('check')}<col style="width:${note}mm">${W('carton')}</colgroup>
+    <thead><tr>${['SKU', 'Product Name', 'Stock Location', 'Qty', 'Unit', 'Check'].map(h => `<th style="${cell}background:#eee;">${h}</th>`).join('')}<th style="${bl}font-weight:700;">Note</th><th style="${bl}"></th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+  const info = document.getElementById('pkInfo');
+  if(info){
+    const over = (PK_PAGE_MM - sum) < PK_NOTE_MIN;
+    info.innerHTML = tf('pkTotalInfo', { sum, note, page: PK_PAGE_MM }) + (over ? `<br><span style="color:#B23B2E;font-weight:700;">${t('pkOverWarn')}</span>` : '');
+  }
+}
+async function pkSave(){
+  const msg = document.getElementById('pkMsg');
+  const data = Object.assign({}, pkDraft, { enabled: !!(document.getElementById('pkEnabled') || {}).checked });
+  try{
+    await dbSet('pickingSlipColWidths', JSON.stringify(data));
+    pickingSlipColWidths = data;
+    if(msg){ msg.className = 'msg success'; msg.textContent = t('pkSaved'); setTimeout(() => { msg.textContent = ''; }, 2500); }
+  } catch(e){
+    console.error('儲存 Picking Slip 欄寬失敗', e);
+    if(msg){ msg.className = 'msg error'; msg.textContent = '⚠ 儲存失敗,請重新整理頁面再試一次。'; }
+  }
+}

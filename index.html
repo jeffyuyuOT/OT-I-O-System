@@ -1364,6 +1364,23 @@ body.no-cost-view .cost-col{display:none !important;}
           </div>
         </div>
 
+        <div class="settings-card" data-sgroup="orders" id="pkColWidthCard">
+          <div class="section-title" data-i18n="secPkColWidths">Picking Slip 欄寬</div>
+          <p style="font-size:11.5px;color:var(--ink-soft);margin:0 0 8px;" data-i18n="pkColWidthsHint">
+            打開後,Picking Slip 的 SKU、商品名稱等欄位用固定寬度(毫米),不會因為附註變長而被壓窄;附註欄佔剩下的寬度。拖動滑桿即時預覽,預覽用的是實際最長的 SKU 和商品名稱。
+          </p>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:400;margin-bottom:8px;">
+            <input type="checkbox" id="pkEnabled" onchange="pkOnEnabledChange(this.checked)" />
+            <span data-i18n="pkEnableLabel">使用固定欄寬</span>
+          </label>
+          <div id="pkSliders" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 18px;margin-bottom:10px;"></div>
+          <div id="pkInfo" style="font-size:12px;margin-bottom:6px;"></div>
+          <div id="pkPreview" style="overflow-x:auto;border:1px dashed var(--line);padding:8px;background:#fff;margin-bottom:10px;"></div>
+          <button class="btn" onclick="pkSave()" data-i18n="btnSave">儲存</button>
+          <button class="btn ghost" onclick="pkResetDraft()" data-i18n="pkResetBtn">恢復預設值</button>
+          <div id="pkMsg" class="msg"></div>
+        </div>
+
         <div class="settings-card" data-sgroup="orders">
           <div class="section-title" data-i18n="secMultipackSettings">Multipack 商品設定</div>
           <div style="display:flex;align-items:center;gap:8px;margin:0 0 6px;">
@@ -3658,6 +3675,7 @@ let productLocations = []; // 庫存分布:{id, productId, zone, aisle, bay, lev
                             // 「未分布」不是這裡的一筆資料,是用「商品總庫存 - 這裡所有位置的數量總和」即時算出來的,見 computeUnassignedQty()。
 let stockLocationMode = 'standard'; // 系統設置「Stock Location」:'standard'(強制照 Zone-Aisle-Bay-Level-Bin 分開填) | 'custom'(自由輸入整串位置文字)
 let stockLocationEnabledFields = { zone: true, aisle: true, bay: true, level: true, bin: true }; // 標準模式下,實際要用到哪幾個欄位(有些倉庫不需要用到全部 5 個)
+let pickingSlipColWidths = null; // {enabled, sku, name, location, qty, unit, check, carton}(毫米);null/未啟用 = 原本的自動欄寬
 let stockLocationShowOnPickingSlip = false; // Picking Slip 要不要多印一欄 Stock Location(印之前,如果商品有多個位置會先問要印哪一個)
 let receiptLineMappings = []; // 收據辨識的記憶對照表:{id, partyId, normalizedText, productId}。同一個供應商+同樣的 OCR 文字之前確認過對應到哪個商品,下次直接沿用不用再問。
 let pendingReceiptOcrLines = []; // 這次掃描收據、還在等使用者確認的品項清單(掃描完先暫存在這裡,確認視窗一次一筆處理)
@@ -4043,7 +4061,7 @@ async function loadData(){
   // 設定值一次抓回來 + 各資料表同時載入(原本全部是一項接一項依序等),大幅縮短開機時間
   const prefetchP = prefetchAppData(['products','orderCounter','shippingParties','lang',(currentUser && currentUser.id ? 'lang:' + currentUser.id : 'lang'),'autoBackupEnabled','autoConvertMultipack',
     'disableDirectVerify','hideInvoice','disableAccountantEmail','accountingEmails','accountingEmail','stockLocationMode','stockLocationEnabledFields',
-    'stockLocationShowOnPickingSlip','productSortMode','productManualRank','completedExportFormat',
+    'stockLocationShowOnPickingSlip','pickingSlipColWidths','productSortMode','productManualRank','completedExportFormat',
     'hideMultipackIconOnOrderPage','categoryOrder','tabOrder','subTabOrder','quickLists','forecastPrefs','forecastRecords','exportEmailLogs',
     'historyRangeMonths','reportCategories','reportCategoryAccounts','categoryManual','myobCards']);
   // 送貨單/進貨單/後台紀錄屬於歷史類資料,第一次用到(開對應分頁、備份…)才載入,見 db.js ensure*Loaded
@@ -4135,6 +4153,7 @@ async function loadData(){
       stockLocationEnabledFields = { zone: true, aisle: true, bay: true, level: true, bin: true, ...parsed };
     }
   } catch(e){ /* no stored preference yet, keep default all-enabled */ }
+  try{ const pkr = await dbGet('pickingSlipColWidths'); if(pkr && pkr.value) pickingSlipColWidths = JSON.parse(pkr.value); } catch(e){ pickingSlipColWidths = null; }
   if(hasFeature('stockLocationPickingSlipPrint')){
     try{
       const slpResult = await dbGet('stockLocationShowOnPickingSlip');
