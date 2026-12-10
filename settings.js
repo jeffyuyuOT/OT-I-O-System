@@ -1577,7 +1577,7 @@ const PK_COLS = [
   { k: 'check',    label: 'Check',          def: 18, min: 8,  max: 40 }
 ];
 let pkDraft = null;
-function pkDefaults(){ const d = { enabled: false }; PK_COLS.forEach(c => { d[c.k] = c.def; }); return d; }
+function pkDefaults(){ const d = { enabled: false, fontSize: 13 }; PK_COLS.forEach(c => { d[c.k] = c.def; }); return d; }
 // 實際會印出來的欄位:Stock Location 要有勾「Picking Slip 顯示 Stock Location」;預覽跟列印用同一套判斷(箱數參考併進附註欄,沒有自己的欄位)
 function pkVisibleCols(){
   return PK_COLS.filter(c => c.k !== 'location' || stockLocationShowOnPickingSlip);
@@ -1587,7 +1587,8 @@ function pkInit(){
   pkDraft = Object.assign(pkDefaults(), pickingSlipColWidths || {});
   const en = document.getElementById('pkEnabled'); if(en) en.checked = !!pkDraft.enabled;
   const box = document.getElementById('pkSliders'); if(!box) return;
-  box.innerHTML = pkVisibleCols().map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+  const fsRow = `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><span style="width:104px;font-weight:700;">${t('pkFontSize')}</span><input type="range" id="pkR_font" min="9" max="15" step="0.5" value="${pkDraft.fontSize}" oninput="pkOnFont(this.value)" style="flex:1;padding:0;" /><span id="pkV_font" style="width:48px;text-align:right;">${pkDraft.fontSize} px</span></label>`;
+  box.innerHTML = fsRow + pkVisibleCols().map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
     <span style="width:104px;">${c.label}</span>
     <input type="range" id="pkR_${c.k}" min="${c.min}" max="${c.max}" step="1" value="${pkDraft[c.k]}" oninput="pkOnSlide('${c.k}', this.value)" style="flex:1;padding:0;" />
     <span id="pkV_${c.k}" style="width:48px;text-align:right;">${pkDraft[c.k]} mm</span></label>`).join('');
@@ -1596,6 +1597,11 @@ function pkInit(){
 function pkOnSlide(k, v){
   pkDraft[k] = Number(v);
   const lab = document.getElementById('pkV_' + k); if(lab) lab.textContent = v + ' mm';
+  pkRenderPreview();
+}
+function pkOnFont(v){
+  pkDraft.fontSize = Number(v);
+  const lab = document.getElementById('pkV_font'); if(lab) lab.textContent = v + ' px';
   pkRenderPreview();
 }
 function pkOnEnabledChange(on){ pkDraft.enabled = !!on; }
@@ -1621,8 +1627,9 @@ function pkRenderPreview(){
   const vis = pkVisibleCols(), has = k => vis.some(c => c.k === k);
   const sum = vis.reduce((a, c) => a + pkDraft[c.k], 0);
   const total = sum + note;
-  const cell = 'padding:7px 10px;border:1px solid #999;font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;color:#111;';
-  const bl = 'padding:7px 10px;font-size:12px;color:#555;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;';
+  const fs = Number(pkDraft.fontSize) || 13;
+  const cell = 'padding:7px 10px;border:1px solid #999;font-size:' + fs + 'px;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;color:#111;';
+  const bl = 'padding:7px 10px;font-size:' + Math.max(8, fs - 1) + 'px;color:#555;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;';
   const W = k => has(k) ? `<col style="width:${pkDraft[k]}mm">` : '';
   const loc = r => has('location') ? `<td style="${cell}">${esc(r.loc)}</td>` : '';
   const rows = pkSampleRows().map(r => `<tr>
