@@ -1471,16 +1471,16 @@ async function printOrderDocument(orderId, opts){
   // 空出這一欄);已完成訂單本來沒有這種備註欄,加在最右邊。兩邊都是「整張單子完全沒有任何一項
   // 商品有備註」才整欄隱藏,不是逐列判斷──某一列沒有備註,那一列的儲存格照樣印出來(空白),
   // 只是整欄的表頭/欄位在沒人填的時候才不出現。
-  // Picking Slip(includeCheck)的附註,除了訂貨時加的備註,還會接上「快捷清單」裡設定的「在 picking slip 附註顯示內容」
+  // Picking Slip(includeCheck):快捷清單裡設定的「在 Picking Slip Check 欄顯示內容」
   // (客製功能 quickListPickingSlipNote,見 quick-lists.js 的 getQuickListPickingNoteForProduct),用逗號隔開。
   function itemNoteFor(it){
-    const parts = [];
-    if(it.note) parts.push(it.note);
-    if(includeCheck && typeof getQuickListPickingNoteForProduct === 'function'){
-      const qn = getQuickListPickingNoteForProduct(it.productId);
-      if(qn) parts.push(qn);
-    }
-    return parts.length ? escapeHtmlForPrint(parts.join(', ')) : '';
+    // 附註欄只放訂貨時加的備註;快捷清單的「Picking Slip Check 欄顯示內容」改印在 Check 欄裡(checkCellFor)
+    return it.note ? escapeHtmlForPrint(it.note) : '';
+  }
+  function checkCellFor(it){
+    if(!includeCheck || typeof getQuickListPickingNoteForProduct !== 'function') return '';
+    const qn = getQuickListPickingNoteForProduct(it.productId);
+    return qn ? escapeHtmlForPrint(qn) : '';
   }
   const hasAnyNote = items.some(it => itemNoteFor(it));
   const nsRowsHtml = () => nsItems.map(it => buildPrintRow(it, undefined, '')).join('');
@@ -1503,7 +1503,7 @@ async function printOrderDocument(orderId, opts){
       ${(includeCheck && stockLocationShowOnPickingSlip) ? `<td class="location-col">${locationCell}</td>` : ''}
       <td class="qty-col" style="text-align:right;">${displayQty}</td>
       <td class="unit-col">${escapeHtmlForPrint(it.unit)}</td>
-      ${includeCheck ? `<td class="check-col"></td>` : ''}
+      ${includeCheck ? `<td class="check-col"${checkCellFor(it) ? ' style="font-size:11px;line-height:1.2;"' : ''}>${checkCellFor(it)}</td>` : ''}
       ${pickingNoteTd}
       ${(includeCheck && hasFeature('pickingSlipQtyReference')) ? `<td class="borderless-col">${cartonRefFor(it)}</td>` : ''}
       ${completedNoteTd}
@@ -1526,14 +1526,35 @@ async function printOrderDocument(orderId, opts){
   const cartonTh = (includeCheck && hasFeature('pickingSlipQtyReference')) ? `<th class="borderless-col"></th>` : '';
   const completedNoteTh = (!includeCheck && hasAnyNote) ? `<th class="fit-col">${escapeHtmlForPrint('Note')}</th>` : '';
 
+  // 固定欄寬(設定頁「Picking Slip 欄寬」):只套用在 Picking Slip(includeCheck);附註欄佔剩下的寬度
+  let pkColgroup = '', pkTableStyle = '', pkTableClass = '';
+  if(includeCheck && pickingSlipColWidths && pickingSlipColWidths.enabled){
+    const w = pickingSlipColWidths;
+    const showLoc = !!stockLocationShowOnPickingSlip, showCtn = hasFeature('pickingSlipQtyReference');
+    const cols = [];
+    if(includeSku) cols.push(['sku', w.sku]);
+    cols.push(['name', w.name]);
+    if(showLoc) cols.push(['location', w.location]);
+    cols.push(['qty', w.qty], ['unit', w.unit], ['check', w.check]);
+    if(hasAnyNote) cols.push(['note', null]);
+    if(showCtn) cols.push(['carton', w.carton]);
+    const fixedSum = cols.reduce((a, c) => a + (c[1] || 0), 0);
+    const noteW = Math.max(20, PK_PAGE_MM - fixedSum);
+    cols.forEach(c => { if(c[0] === 'note') c[1] = noteW; });
+    const total = cols.reduce((a, c) => a + c[1], 0);
+    pkColgroup = '<colgroup>' + cols.map(c => `<col style="width:${c[1]}mm">`).join('') + '</colgroup>';
+    pkTableStyle = ` style="table-layout:fixed;width:${total}mm;"`;
+    pkTableClass = ' class="pk-fixed"';
+  }
+
   const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
 <title>${escapeHtmlForPrint(order.orderNo || orderId)}</title>
 <style>
-  @page{ margin:0.1in; }
-  body{ font-family:'Microsoft JhengHei', Arial, sans-serif; padding:24px 0.1in; color:#111; }
+  @page{ margin:${includeCheck ? '0.1in 0.5cm' : '0.1in'}; }   /* Picking Slip 左右邊界 0.5cm(A4 直式可用寬度 200mm),已完成訂單維持原樣 */
+  body{ font-family:'Microsoft JhengHei', Arial, sans-serif; padding:${includeCheck ? '24px 0' : '24px 0.1in'}; color:#111; }
   h1{ font-size:18px; margin:0 0 4px; }
   h2{ font-size:12.5px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:#B23B2E; margin:0 0 14px; }
   .meta{ font-size:13px; color:#333; margin-bottom:3px; }
@@ -1549,7 +1570,9 @@ async function printOrderDocument(orderId, opts){
   .location-col{ width:1%; white-space:nowrap; }
   .fit-col{ width:1%; white-space:nowrap; }
   /* 附註欄:太長要自己換行,最寬佔整張表約四分之一;不然附註會把欄位撐到整張表那麼寬,商品名稱等其他欄被擠得很窄、列變很高,還會因為超出紙張寬度被縮小印刷(連分頁數都跟預估的不一樣) */
+  .pk-fixed th, .pk-fixed td{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
   .note-wrap-col{ width:24%; max-width:24%; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+  .pk-fixed .note-wrap-col{ width:auto; max-width:none; }
 </style>
 </head>
 <body>
@@ -1558,7 +1581,7 @@ async function printOrderDocument(orderId, opts){
   <div class="meta">${escapeHtmlForPrint('Date')}: ${order.date || ''}</div>
   <div class="meta">${escapeHtmlForPrint('Customer')}: ${escapeHtmlForPrint(order.partyName)}</div>
   ${(order.note && !includeCheck) ? `<div class="meta">${escapeHtmlForPrint('Note')}: ${escapeHtmlForPrint(order.note)}</div>` : ''}
-  <table>
+  <table${pkTableClass}${pkTableStyle}>${pkColgroup}
     <thead><tr>${skuTh}<th>${escapeHtmlForPrint('Product Name')}</th>${locationTh}<th class="qty-col">${escapeHtmlForPrint('Qty')}</th><th class="unit-col">${escapeHtmlForPrint('Unit')}</th>${checkTh}${pickingNoteTh}${cartonTh}${completedNoteTh}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>
@@ -1617,7 +1640,7 @@ function openPickingSlipViewer(pw, sheets, styleTag){
   .pb-bar button{ font-size:14px; padding:6px 14px; border-radius:6px; border:1px solid #888; background:#fff; color:#111; cursor:pointer; }
   .pb-bar button:disabled{ opacity:.4; cursor:default; }
   .pb-bar .pb-count{ min-width:56px; text-align:center; font-weight:700; font-size:16px; }
-  @page{ margin:0.3in; }   /* 比原本 0.1in 大:每一頁(含訂單超過一頁的後續頁)頂端/左右都避開印表機的不可列印邊緣 */
+  @page{ margin:0.3in 0.5cm; }   /* 比原本 0.1in 大:每一頁(含訂單超過一頁的後續頁)頂端/左右都避開印表機的不可列印邊緣 */
   body{ padding-top:0 !important; }
   /* 每張訂單自己留一點上方空白(原本只有 body 最上面有 24px,第二張以後的訂單頂端緊貼紙張邊緣) */
   .pb-sheet{ padding-top:8px; }
