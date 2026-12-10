@@ -1539,7 +1539,7 @@ async function printOrderDocument(orderId, opts){
     if(hasAnyNote) cols.push(['note', null]);
     if(showCtn) cols.push(['carton', w.carton]);
     const fixedSum = cols.reduce((a, c) => a + (c[1] || 0), 0);
-    const noteW = Math.max(20, 190 - fixedSum);
+    const noteW = Math.max(20, PK_PAGE_MM - fixedSum);
     cols.forEach(c => { if(c[0] === 'note') c[1] = noteW; });
     const total = cols.reduce((a, c) => a + c[1], 0);
     pkColgroup = '<colgroup>' + cols.map(c => `<col style="width:${c[1]}mm">`).join('') + '</colgroup>';
@@ -1553,8 +1553,8 @@ async function printOrderDocument(orderId, opts){
 <meta charset="UTF-8">
 <title>${escapeHtmlForPrint(order.orderNo || orderId)}</title>
 <style>
-  @page{ margin:0.1in; }
-  body{ font-family:'Microsoft JhengHei', Arial, sans-serif; padding:24px 0.1in; color:#111; }
+  @page{ margin:${includeCheck ? '0.1in 0.5cm' : '0.1in'}; }   /* Picking Slip 左右邊界 0.5cm(A4 直式可用寬度 200mm),已完成訂單維持原樣 */
+  body{ font-family:'Microsoft JhengHei', Arial, sans-serif; padding:${includeCheck ? '24px 0' : '24px 0.1in'}; color:#111; }
   h1{ font-size:18px; margin:0 0 4px; }
   h2{ font-size:12.5px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:#B23B2E; margin:0 0 14px; }
   .meta{ font-size:13px; color:#333; margin-bottom:3px; }
@@ -1640,7 +1640,7 @@ function openPickingSlipViewer(pw, sheets, styleTag){
   .pb-bar button{ font-size:14px; padding:6px 14px; border-radius:6px; border:1px solid #888; background:#fff; color:#111; cursor:pointer; }
   .pb-bar button:disabled{ opacity:.4; cursor:default; }
   .pb-bar .pb-count{ min-width:56px; text-align:center; font-weight:700; font-size:16px; }
-  @page{ margin:0.3in; }   /* 比原本 0.1in 大:每一頁(含訂單超過一頁的後續頁)頂端/左右都避開印表機的不可列印邊緣 */
+  @page{ margin:0.3in 0.5cm; }   /* 比原本 0.1in 大:每一頁(含訂單超過一頁的後續頁)頂端/左右都避開印表機的不可列印邊緣 */
   body{ padding-top:0 !important; }
   /* 每張訂單自己留一點上方空白(原本只有 body 最上面有 24px,第二張以後的訂單頂端緊貼紙張邊緣) */
   .pb-sheet{ padding-top:8px; }

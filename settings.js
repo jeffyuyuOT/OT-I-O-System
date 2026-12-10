@@ -1565,7 +1565,7 @@ Object.assign(I18N.en, {
 // Picking Slip 欄寬模擬器:設定頁拖滑桿即時預覽,存起來之後列印(orders.js)就用固定欄寬。
 // 單位毫米;附註欄不設定,佔「紙張可用寬度 − 其他欄合計」(至少 PK_NOTE_MIN)。
 // ============================================================
-const PK_PAGE_MM = 190;   // A4 直式扣掉邊界之後大約的可用寬度
+const PK_PAGE_MM = 200;   // A4 直式(210mm)扣掉左右邊界各 0.5cm 之後的可用寬度
 const PK_NOTE_MIN = 20;
 const PK_COLS = [
   { k: 'sku',      label: 'SKU',            def: 34, min: 12, max: 80 },
