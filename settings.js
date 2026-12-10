@@ -467,6 +467,7 @@ async function saveStockLocationShowOnPickingSlip(checked){
   stockLocationShowOnPickingSlip = checked;
   try{ await dbSet('stockLocationShowOnPickingSlip', checked ? 'true' : 'false'); }
   catch(e){ console.error('儲存 Stock Location 列印設定失敗', e); }
+  if(typeof pkInit === 'function') pkInit();   // 欄寬模擬器跟著顯示/隱藏 Stock Location 欄
 }
 
 async function toggleAutoConvertMultipack(checked){
@@ -1578,12 +1579,16 @@ const PK_COLS = [
 ];
 let pkDraft = null;
 function pkDefaults(){ const d = { enabled: false }; PK_COLS.forEach(c => { d[c.k] = c.def; }); return d; }
-function pkNoteWidth(w){ return Math.max(PK_NOTE_MIN, PK_PAGE_MM - PK_COLS.reduce((a, c) => a + (Number(w[c.k]) || 0), 0)); }
+// 實際會印出來的欄位:Stock Location 要有勾「Picking Slip 顯示 Stock Location」,CTN 參考要有客製功能;預覽跟列印用同一套判斷
+function pkVisibleCols(){
+  return PK_COLS.filter(c => (c.k !== 'location' || stockLocationShowOnPickingSlip) && (c.k !== 'carton' || (typeof hasFeature === 'function' && hasFeature('pickingSlipQtyReference'))));
+}
+function pkNoteWidth(w){ return Math.max(PK_NOTE_MIN, PK_PAGE_MM - pkVisibleCols().reduce((a, c) => a + (Number(w[c.k]) || 0), 0)); }
 function pkInit(){
   pkDraft = Object.assign(pkDefaults(), pickingSlipColWidths || {});
   const en = document.getElementById('pkEnabled'); if(en) en.checked = !!pkDraft.enabled;
   const box = document.getElementById('pkSliders'); if(!box) return;
-  box.innerHTML = PK_COLS.map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+  box.innerHTML = pkVisibleCols().map(c => `<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
     <span style="width:104px;">${c.label}</span>
     <input type="range" id="pkR_${c.k}" min="${c.min}" max="${c.max}" step="1" value="${pkDraft[c.k]}" oninput="pkOnSlide('${c.k}', this.value)" style="flex:1;padding:0;" />
     <span id="pkV_${c.k}" style="width:48px;text-align:right;">${pkDraft[c.k]} mm</span></label>`).join('');
@@ -1614,18 +1619,22 @@ function pkRenderPreview(){
   const box = document.getElementById('pkPreview'); if(!box || !pkDraft) return;
   const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const note = pkNoteWidth(pkDraft);
-  const sum = PK_COLS.reduce((a, c) => a + pkDraft[c.k], 0);
+  const vis = pkVisibleCols(), has = k => vis.some(c => c.k === k);
+  const sum = vis.reduce((a, c) => a + pkDraft[c.k], 0);
   const total = sum + note;
   const cell = 'padding:7px 10px;border:1px solid #999;font-size:13px;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;color:#111;';
   const bl = 'padding:7px 10px;font-size:12px;color:#555;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;';
-  const W = k => `<col style="width:${pkDraft[k]}mm">`;
+  const W = k => has(k) ? `<col style="width:${pkDraft[k]}mm">` : '';
+  const loc = r => has('location') ? `<td style="${cell}">${esc(r.loc)}</td>` : '';
+  const ctn = r => has('carton') ? `<td style="${bl}">${esc(r.ctn)}</td>` : '';
   const rows = pkSampleRows().map(r => `<tr>
-    <td style="${cell}">${esc(r.sku)}</td><td style="${cell}">${esc(r.name)}</td><td style="${cell}">${esc(r.loc)}</td>
+    <td style="${cell}">${esc(r.sku)}</td><td style="${cell}">${esc(r.name)}</td>${loc(r)}
     <td style="${cell}text-align:right;">${esc(r.qty)}</td><td style="${cell}">${esc(r.unit)}</td><td style="${cell}"></td>
-    <td style="${bl}">${esc(r.note)}</td><td style="${bl}">${esc(r.ctn)}</td></tr>`).join('');
+    <td style="${bl}">${esc(r.note)}</td>${ctn(r)}</tr>`).join('');
+  const heads = ['SKU', 'Product Name'].concat(has('location') ? ['Stock Location'] : [], ['Qty', 'Unit', 'Check']);
   box.innerHTML = `<table style="table-layout:fixed;border-collapse:collapse;width:${total}mm;">
     <colgroup>${W('sku')}${W('name')}${W('location')}${W('qty')}${W('unit')}${W('check')}<col style="width:${note}mm">${W('carton')}</colgroup>
-    <thead><tr>${['SKU', 'Product Name', 'Stock Location', 'Qty', 'Unit', 'Check'].map(h => `<th style="${cell}background:#eee;">${h}</th>`).join('')}<th style="${bl}font-weight:700;">Note</th><th style="${bl}"></th></tr></thead>
+    <thead><tr>${heads.map(h => `<th style="${cell}background:#eee;">${h}</th>`).join('')}<th style="${bl}font-weight:700;">Note</th>${has('carton') ? `<th style="${bl}"></th>` : ''}</tr></thead>
     <tbody>${rows}</tbody></table>`;
   const info = document.getElementById('pkInfo');
   if(info){
