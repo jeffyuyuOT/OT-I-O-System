@@ -1574,14 +1574,13 @@ const PK_COLS = [
   { k: 'location', label: 'Stock Location', def: 26, min: 12, max: 70 },
   { k: 'qty',      label: 'Qty',            def: 12, min: 8,  max: 30 },
   { k: 'unit',     label: 'Unit',           def: 14, min: 8,  max: 40 },
-  { k: 'check',    label: 'Check',          def: 12, min: 8,  max: 30 },
-  { k: 'carton',   label: 'CTN ref',        def: 22, min: 8,  max: 50 }
+  { k: 'check',    label: 'Check',          def: 18, min: 8,  max: 40 }
 ];
 let pkDraft = null;
 function pkDefaults(){ const d = { enabled: false }; PK_COLS.forEach(c => { d[c.k] = c.def; }); return d; }
-// 實際會印出來的欄位:Stock Location 要有勾「Picking Slip 顯示 Stock Location」,CTN 參考要有客製功能;預覽跟列印用同一套判斷
+// 實際會印出來的欄位:Stock Location 要有勾「Picking Slip 顯示 Stock Location」;預覽跟列印用同一套判斷(箱數參考併進附註欄,沒有自己的欄位)
 function pkVisibleCols(){
-  return PK_COLS.filter(c => (c.k !== 'location' || stockLocationShowOnPickingSlip) && (c.k !== 'carton' || (typeof hasFeature === 'function' && hasFeature('pickingSlipQtyReference'))));
+  return PK_COLS.filter(c => c.k !== 'location' || stockLocationShowOnPickingSlip);
 }
 function pkNoteWidth(w){ return Math.max(PK_NOTE_MIN, PK_PAGE_MM - pkVisibleCols().reduce((a, c) => a + (Number(w[c.k]) || 0), 0)); }
 function pkInit(){
@@ -1626,15 +1625,14 @@ function pkRenderPreview(){
   const bl = 'padding:7px 10px;font-size:12px;color:#555;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-family:Arial,sans-serif;';
   const W = k => has(k) ? `<col style="width:${pkDraft[k]}mm">` : '';
   const loc = r => has('location') ? `<td style="${cell}">${esc(r.loc)}</td>` : '';
-  const ctn = r => has('carton') ? `<td style="${bl}">${esc(r.ctn)}</td>` : '';
   const rows = pkSampleRows().map(r => `<tr>
     <td style="${cell}">${esc(r.sku)}</td><td style="${cell}">${esc(r.name)}</td>${loc(r)}
     <td style="${cell}text-align:right;">${esc(r.qty)}</td><td style="${cell}">${esc(r.unit)}</td><td style="${cell}"></td>
-    <td style="${bl}">${esc(r.note)}</td>${ctn(r)}</tr>`).join('');
+    <td style="${bl}">${esc([r.note, r.ctn].filter(Boolean).join(', '))}</td></tr>`).join('');
   const heads = ['SKU', 'Product Name'].concat(has('location') ? ['Stock Location'] : [], ['Qty', 'Unit', 'Check']);
   box.innerHTML = `<table style="table-layout:fixed;border-collapse:collapse;width:${total}mm;">
-    <colgroup>${W('sku')}${W('name')}${W('location')}${W('qty')}${W('unit')}${W('check')}<col style="width:${note}mm">${W('carton')}</colgroup>
-    <thead><tr>${heads.map(h => `<th style="${cell}background:#eee;">${h}</th>`).join('')}<th style="${bl}font-weight:700;">Note</th>${has('carton') ? `<th style="${bl}"></th>` : ''}</tr></thead>
+    <colgroup>${W('sku')}${W('name')}${W('location')}${W('qty')}${W('unit')}${W('check')}<col style="width:${note}mm"></colgroup>
+    <thead><tr>${heads.map(h => `<th style="${cell}background:#eee;">${h}</th>`).join('')}<th style="${bl}font-weight:700;">Note</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
   const info = document.getElementById('pkInfo');
   if(info){

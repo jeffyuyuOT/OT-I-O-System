@@ -1474,8 +1474,13 @@ async function printOrderDocument(orderId, opts){
   // Picking Slip(includeCheck):快捷清單裡設定的「在 Picking Slip Check 欄顯示內容」
   // (客製功能 quickListPickingSlipNote,見 quick-lists.js 的 getQuickListPickingNoteForProduct),用逗號隔開。
   function itemNoteFor(it){
-    // 附註欄只放訂貨時加的備註;快捷清單的「Picking Slip Check 欄顯示內容」改印在 Check 欄裡(checkCellFor)
-    return it.note ? escapeHtmlForPrint(it.note) : '';
+    // 附註欄:訂貨時加的備註在前,有箱數參考(cartonRefFor,例如 2 CTN & 4B)的話用逗號接在後面——兩者合併成同一欄,
+    // 不再另外有一欄箱數參考。快捷清單的「Picking Slip Check 欄顯示內容」另外印在 Check 欄(checkCellFor)。
+    const parts = [];
+    if(it.note) parts.push(escapeHtmlForPrint(it.note));
+    const ctn = cartonRefFor(it);
+    if(ctn) parts.push(escapeHtmlForPrint(ctn));
+    return parts.join(', ');
   }
   function checkCellFor(it){
     if(!includeCheck || typeof getQuickListPickingNoteForProduct !== 'function') return '';
@@ -1492,8 +1497,8 @@ async function printOrderDocument(orderId, opts){
   function buildPrintRow(it, qtyOverride, locationLabelOverride){
     const remark = remarkFor(it);
     const nameCell = `${escapeHtmlForPrint(it.name)}${remark ? ` <span style="font-size:11px;color:#666;">(${remark})</span>` : ''}`;
-    const pickingNoteTd = (includeCheck && hasAnyNote) ? `<td class="borderless-col note-wrap-col">${itemNoteFor(it)}</td>` : '';
-    const completedNoteTd = (!includeCheck && hasAnyNote) ? `<td class="fit-col note-wrap-col">${itemNoteFor(it)}</td>` : '';
+    const pickingNoteTd = (includeCheck && hasAnyNote) ? `<td class="borderless-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
+    const completedNoteTd = (!includeCheck && hasAnyNote) ? `<td class="fit-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
     const displayQty = qtyOverride !== undefined ? qtyOverride : it.qty;
     const locationCell = locationLabelOverride !== undefined ? escapeHtmlForPrint(locationLabelOverride) : locationLabelFor(it);
     return `
@@ -1505,7 +1510,6 @@ async function printOrderDocument(orderId, opts){
       <td class="unit-col">${escapeHtmlForPrint(it.unit)}</td>
       ${includeCheck ? `<td class="check-col"${checkCellFor(it) ? ' style="font-size:11px;line-height:1.2;"' : ''}>${checkCellFor(it)}</td>` : ''}
       ${pickingNoteTd}
-      ${(includeCheck && hasFeature('pickingSlipQtyReference')) ? `<td class="borderless-col">${cartonRefFor(it)}</td>` : ''}
       ${completedNoteTd}
     </tr>
   `;
@@ -1523,21 +1527,19 @@ async function printOrderDocument(orderId, opts){
   const skuTh = includeSku ? `<th class="sku-col">${escapeHtmlForPrint('SKU')}</th>` : '';
   const locationTh = (includeCheck && stockLocationShowOnPickingSlip) ? `<th class="location-col">${escapeHtmlForPrint(t('colStockLocation'))}</th>` : '';
   const pickingNoteTh = (includeCheck && hasAnyNote) ? `<th class="borderless-col note-wrap-col">${escapeHtmlForPrint('Note')}</th>` : '';
-  const cartonTh = (includeCheck && hasFeature('pickingSlipQtyReference')) ? `<th class="borderless-col"></th>` : '';
   const completedNoteTh = (!includeCheck && hasAnyNote) ? `<th class="fit-col">${escapeHtmlForPrint('Note')}</th>` : '';
 
   // 固定欄寬(設定頁「Picking Slip 欄寬」):只套用在 Picking Slip(includeCheck);附註欄佔剩下的寬度
   let pkColgroup = '', pkTableStyle = '', pkTableClass = '';
   if(includeCheck && pickingSlipColWidths && pickingSlipColWidths.enabled){
     const w = pickingSlipColWidths;
-    const showLoc = !!stockLocationShowOnPickingSlip, showCtn = hasFeature('pickingSlipQtyReference');
+    const showLoc = !!stockLocationShowOnPickingSlip;
     const cols = [];
     if(includeSku) cols.push(['sku', w.sku]);
     cols.push(['name', w.name]);
     if(showLoc) cols.push(['location', w.location]);
     cols.push(['qty', w.qty], ['unit', w.unit], ['check', w.check]);
     if(hasAnyNote) cols.push(['note', null]);
-    if(showCtn) cols.push(['carton', w.carton]);
     const fixedSum = cols.reduce((a, c) => a + (c[1] || 0), 0);
     const noteW = Math.max(20, PK_PAGE_MM - fixedSum);
     cols.forEach(c => { if(c[0] === 'note') c[1] = noteW; });
@@ -1571,8 +1573,10 @@ async function printOrderDocument(orderId, opts){
   .fit-col{ width:1%; white-space:nowrap; }
   /* 附註欄:太長要自己換行,最寬佔整張表約四分之一;不然附註會把欄位撐到整張表那麼寬,商品名稱等其他欄被擠得很窄、列變很高,還會因為超出紙張寬度被縮小印刷(連分頁數都跟預估的不一樣) */
   .pk-fixed th, .pk-fixed td{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
-  .note-wrap-col{ width:24%; max-width:24%; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
-  .pk-fixed .note-wrap-col{ width:auto; max-width:none; }
+  /* 自動欄寬模式:附註欄跟著內容寬(短附註就窄),最寬 46mm(約整張表四分之一)再換行;表格儲存格本身的 max-width 不可靠,所以限制在裡面那層 div */
+  .note-wrap-col{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+  .note-wrap{ max-width:46mm; }
+  .pk-fixed .note-wrap{ max-width:none; }
 </style>
 </head>
 <body>
@@ -1582,7 +1586,7 @@ async function printOrderDocument(orderId, opts){
   <div class="meta">${escapeHtmlForPrint('Customer')}: ${escapeHtmlForPrint(order.partyName)}</div>
   ${(order.note && !includeCheck) ? `<div class="meta">${escapeHtmlForPrint('Note')}: ${escapeHtmlForPrint(order.note)}</div>` : ''}
   <table${pkTableClass}${pkTableStyle}>${pkColgroup}
-    <thead><tr>${skuTh}<th>${escapeHtmlForPrint('Product Name')}</th>${locationTh}<th class="qty-col">${escapeHtmlForPrint('Qty')}</th><th class="unit-col">${escapeHtmlForPrint('Unit')}</th>${checkTh}${pickingNoteTh}${cartonTh}${completedNoteTh}</tr></thead>
+    <thead><tr>${skuTh}<th>${escapeHtmlForPrint('Product Name')}</th>${locationTh}<th class="qty-col">${escapeHtmlForPrint('Qty')}</th><th class="unit-col">${escapeHtmlForPrint('Unit')}</th>${checkTh}${pickingNoteTh}${completedNoteTh}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table>
   ${(order.note && includeCheck) ? `<div class="note-after-table">${escapeHtmlForPrint('Note')}: ${escapeHtmlForPrint(order.note)}</div>` : ''}
