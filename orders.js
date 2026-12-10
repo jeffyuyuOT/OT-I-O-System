@@ -1492,8 +1492,8 @@ async function printOrderDocument(orderId, opts){
   function buildPrintRow(it, qtyOverride, locationLabelOverride){
     const remark = remarkFor(it);
     const nameCell = `${escapeHtmlForPrint(it.name)}${remark ? ` <span style="font-size:11px;color:#666;">(${remark})</span>` : ''}`;
-    const pickingNoteTd = (includeCheck && hasAnyNote) ? `<td class="borderless-col note-wrap-col">${itemNoteFor(it)}</td>` : '';
-    const completedNoteTd = (!includeCheck && hasAnyNote) ? `<td class="fit-col note-wrap-col">${itemNoteFor(it)}</td>` : '';
+    const pickingNoteTd = (includeCheck && hasAnyNote) ? `<td class="borderless-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
+    const completedNoteTd = (!includeCheck && hasAnyNote) ? `<td class="fit-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
     const displayQty = qtyOverride !== undefined ? qtyOverride : it.qty;
     const locationCell = locationLabelOverride !== undefined ? escapeHtmlForPrint(locationLabelOverride) : locationLabelFor(it);
     return `
@@ -1571,8 +1571,10 @@ async function printOrderDocument(orderId, opts){
   .fit-col{ width:1%; white-space:nowrap; }
   /* 附註欄:太長要自己換行,最寬佔整張表約四分之一;不然附註會把欄位撐到整張表那麼寬,商品名稱等其他欄被擠得很窄、列變很高,還會因為超出紙張寬度被縮小印刷(連分頁數都跟預估的不一樣) */
   .pk-fixed th, .pk-fixed td{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
-  .note-wrap-col{ width:24%; max-width:24%; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
-  .pk-fixed .note-wrap-col{ width:auto; max-width:none; }
+  /* 自動欄寬模式:附註欄跟著內容寬(短附註就窄),最寬 46mm(約整張表四分之一)再換行;表格儲存格本身的 max-width 不可靠,所以限制在裡面那層 div */
+  .note-wrap-col{ white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+  .note-wrap{ max-width:46mm; }
+  .pk-fixed .note-wrap{ max-width:none; }
 </style>
 </head>
 <body>
