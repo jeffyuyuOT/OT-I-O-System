@@ -1397,6 +1397,9 @@ async function printOrderDocument(orderId, opts){
   }
   const nsItems = (order.nonStockItems || []).map(n => ({ sku: '', name: n.name, qty: n.qty, unit: n.unit || '', productId: '', note: '', ns: true }));
   const includeCheck = !!opts.includeCheckColumn;
+  // Picking Slip 表格字型大小(設定頁「Picking Slip 欄寬」那張卡片可調),預設 13px;已完成訂單維持 13px
+  const pkFont = (includeCheck && pickingSlipColWidths && Number(pickingSlipColWidths.fontSize) >= 8 && Number(pickingSlipColWidths.fontSize) <= 16) ? Number(pickingSlipColWidths.fontSize) : 13;
+  const pkFontSm = Math.max(8, pkFont - 2);
   const includeSku = opts.includeSkuColumn !== false; // 預設顯示,已完成訂單那邊會特別關掉
 
   // Picking Slip 如果有開「顯示 Stock Location」,列印之前先把每個品項要印哪個位置問清楚——
@@ -1496,7 +1499,7 @@ async function printOrderDocument(orderId, opts){
   // 位裡反而壓縮到商品名稱欄的空間。
   function buildPrintRow(it, qtyOverride, locationLabelOverride){
     const remark = remarkFor(it);
-    const nameCell = `${escapeHtmlForPrint(it.name)}${remark ? ` <span style="font-size:11px;color:#666;">(${remark})</span>` : ''}`;
+    const nameCell = `${escapeHtmlForPrint(it.name)}${remark ? ` <span style="font-size:${pkFontSm}px;color:#666;">(${remark})</span>` : ''}`;
     const pickingNoteTd = (includeCheck && hasAnyNote) ? `<td class="borderless-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
     const completedNoteTd = (!includeCheck && hasAnyNote) ? `<td class="fit-col note-wrap-col"><div class="note-wrap">${itemNoteFor(it)}</div></td>` : '';
     const displayQty = qtyOverride !== undefined ? qtyOverride : it.qty;
@@ -1508,7 +1511,7 @@ async function printOrderDocument(orderId, opts){
       ${(includeCheck && stockLocationShowOnPickingSlip) ? `<td class="location-col">${locationCell}</td>` : ''}
       <td class="qty-col" style="text-align:right;">${displayQty}</td>
       <td class="unit-col">${escapeHtmlForPrint(it.unit)}</td>
-      ${includeCheck ? `<td class="check-col"${checkCellFor(it) ? ' style="font-size:11px;line-height:1.2;"' : ''}>${checkCellFor(it)}</td>` : ''}
+      ${includeCheck ? `<td class="check-col"${checkCellFor(it) ? ` style="font-size:${pkFontSm}px;line-height:1.2;"` : ''}>${checkCellFor(it)}</td>` : ''}
       ${pickingNoteTd}
       ${completedNoteTd}
     </tr>
@@ -1562,13 +1565,13 @@ async function printOrderDocument(orderId, opts){
   .meta{ font-size:13px; color:#333; margin-bottom:3px; }
   .note-after-table{ font-size:16px; font-weight:600; color:#111; margin-top:16px; }
   table{ border-collapse:collapse; width:100%; margin-top:14px; }
-  th, td{ padding:7px 10px; border:1px solid #999; font-size:13px; text-align:left; }
+  th, td{ padding:7px 10px; border:1px solid #999; font-size:${pkFont}px; text-align:left; }
   th{ background:#eee; }
   .sku-col{ width:1%; white-space:nowrap; }
   .qty-col{ width:1%; white-space:nowrap; }
   .unit-col{ width:1%; white-space:nowrap; }
   .check-col{ width:44px; text-align:center; }
-  .borderless-col{ border:none; font-size:12px; color:#555; width:1%; white-space:nowrap; }
+  .borderless-col{ border:none; font-size:${Math.max(8, pkFont - 1)}px; color:#555; width:1%; white-space:nowrap; }
   .location-col{ width:1%; white-space:nowrap; }
   .fit-col{ width:1%; white-space:nowrap; }
   /* 附註欄:太長要自己換行,最寬佔整張表約四分之一;不然附註會把欄位撐到整張表那麼寬,商品名稱等其他欄被擠得很窄、列變很高,還會因為超出紙張寬度被縮小印刷(連分頁數都跟預估的不一樣) */
