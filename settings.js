@@ -1639,7 +1639,7 @@ function pkRenderPreview(){
   const info = document.getElementById('pkInfo');
   if(info){
     const over = (PK_PAGE_MM - sum) < PK_NOTE_MIN;
-    info.innerHTML = tf('pkTotalInfo', { sum, note, page: PK_PAGE_MM }) + (over ? `<br><span style="color:#B23B2E;font-weight:700;">${t('pkOverWarn')}</span>` : '');
+    info.innerHTML = tf('pkTotalInfo', { sum, note, page: PK_PAGE_MM }) + (over ? `<br><span style="color:#B23B2E;font-weight:700;">${tf('pkOverWarn', { sum, left: PK_PAGE_MM - sum, min: PK_NOTE_MIN, over: sum + PK_NOTE_MIN - PK_PAGE_MM })}</span>` : '');
   }
 }
 async function pkSave(){
