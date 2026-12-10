@@ -1668,22 +1668,38 @@ ${sheets.map(sh => `<section class="pb-sheet" data-oid="${sh.id}">${sh.body}</se
   function mark(ids){ try{ if(window.opener && window.opener.pickingSlipMarkPrinted) window.opener.pickingSlipMarkPrinted(ids); }catch(e){} }
   function show(i){ cur=Math.max(0,Math.min(sheets.length-1,i)); sheets.forEach(function(s,k){ s.classList.toggle('pb-on',k===cur); });
     var c=document.getElementById('pbCount'); if(c){ c.textContent=(cur+1)+'/'+sheets.length; document.getElementById('pbPrev').disabled=cur===0; document.getElementById('pbNext').disabled=cur===sheets.length-1; } window.scrollTo(0,0); }
-  // 雙面列印:先量每張訂單大約會印幾頁(A4、邊距 0.1in),單數頁的訂單後面補一張空白頁,
+  // 雙面列印:先量每張訂單會印幾頁(A4;左右邊界 0.5cm → 內容寬 200mm≈756px;上下邊界 0.3in),單數頁的訂單後面補一張空白頁,
   // 這樣下一張訂單一定從新的一張紙的正面開始,不會跟前一張訂單共用同一張紙的背面。
+  // 頁數用「一列一列排」的方式算(表格列不會被切成兩半,放不下整列就整列移到下一頁,表頭每頁重複),
+  // 不能只拿總高度除以頁高,不然列被推到下一頁時會少算一頁,補的空白頁就會補錯。
   function padDuplex(on){
     [].slice.call(document.querySelectorAll('.pb-blank')).forEach(function(n){ n.parentNode.removeChild(n); });
     if(!on) return;
     var body=document.body, oldW=body.style.width, oldBox=body.style.boxSizing;
-    body.style.boxSizing='border-box'; body.style.width='736px';
-    var PAGE_H=1060;
+    body.style.boxSizing='border-box'; body.style.width='756px';
+    sheets.forEach(function(s){ s.style.display='block'; });   // 畫面上只顯示目前這一張,其他張是 display:none(量不到高度),量之前先全部攤開
+    var PAGE_H=1055;
+    function countPages(sh){
+      var tbl=sh.querySelector('table'); if(!tbl) return Math.max(1,Math.ceil(sh.offsetHeight/PAGE_H));
+      var shTop=sh.getBoundingClientRect().top, tTop=tbl.getBoundingClientRect().top;
+      var head=tbl.tHead ? tbl.tHead.offsetHeight : 0;
+      var rows=[].slice.call(tbl.tBodies[0] ? tbl.tBodies[0].rows : []);
+      var tblBottom=tbl.getBoundingClientRect().bottom;
+      var after=Math.max(0, sh.getBoundingClientRect().bottom - tblBottom);
+      var pages=1, used=(tTop - shTop) + head;
+      rows.forEach(function(r){ var h=r.offsetHeight; if(used + h > PAGE_H){ pages++; used = head; } used += h; });
+      if(used + after > PAGE_H) pages++;
+      return pages;
+    }
     for(var k=0;k<sheets.length-1;k++){
-      var pages=Math.max(1,Math.ceil(sheets[k].offsetHeight/PAGE_H));
+      var pages=countPages(sheets[k]);
       if(pages%2===1){
         var f=document.createElement('div'); f.className='pb-blank'; f.innerHTML='&nbsp;';
         f.style.cssText='page-break-before:always;break-before:page;page-break-after:always;break-after:page;height:1px;overflow:hidden;';
         sheets[k].parentNode.insertBefore(f, sheets[k].nextSibling);
       }
     }
+    sheets.forEach(function(s){ s.style.display=''; });
     body.style.width=oldW; body.style.boxSizing=oldBox;
   }
   var pv=document.getElementById('pbPrev'), nx=document.getElementById('pbNext'), pa=document.getElementById('pbPrintAll');
