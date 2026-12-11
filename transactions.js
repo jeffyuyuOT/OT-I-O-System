@@ -560,6 +560,7 @@ function txNoteTargetReset(){
   txNoteTargetCur = 'order'; txNoteOrderStash = ''; txItemNoteDrafts = {};
   const sel = document.getElementById('txNoteTarget');
   if(sel){ sel.style.display = 'none'; sel.innerHTML = ''; }
+  const cb = document.getElementById('txNoteConfirmBtn'); if(cb) cb.style.display = 'none';   // 「確認新增」只在編輯待處理訂單時出現,離開那個流程要收起來
 }
 function txNoteTargetInit(order){
   txNoteTargetReset();
