@@ -565,6 +565,7 @@ function populateEditPurchasePartySelect(currentName, currentSupplierId){
   editPurchasePreviewIdx = -1;
   editPurchaseWorkingItems = (p.items || []).map(it => ({...it}));
   { const vm = document.getElementById('editPurchaseViewMode'); if(vm) vm.value = 'amount'; }   // 每次打開都從「金額」開始
+  epAmtCurMode = 'orig';   // 海外進貨單:金額預設用原幣(例如台幣)輸入,跟登記進貨時一樣
   if(typeof paEditLoad === 'function') paEditLoad(p);   // 進貨帳務:入會計紀錄 / GST
   document.getElementById('editPurchaseDateInput').value = p.date || '';
   { const _amt = document.getElementById('editPurchaseAddItemAmount'); if(_amt){ _amt.disabled = !canEditPrice(); if(!canEditPrice()) _amt.value = ''; } }
@@ -754,7 +755,13 @@ function renderEditPurchaseItemsList(){
   const flags = editPurchasePriceFlags();
   const flagN = Object.keys(flags).length;
   const hdrCss = 'font-size:11px;color:var(--ink-soft);';
-  const cur = escapeHtmlForPrint(typeof getSystemCurrency === 'function' ? getSystemCurrency() : 'AUD');
+  const anyOrig = epAnyOrig();
+  const cur = escapeHtmlForPrint((anyOrig && epAmtCurMode === 'orig') ? anyOrig.cur : (typeof getSystemCurrency === 'function' ? getSystemCurrency() : 'AUD'));
+  const fxBar = (anyOrig && priceVis) ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px;">
+      <span>${t('epAmtCurLbl')}</span>
+      <select onchange="epSetAmtCur(this.value)" style="width:auto;"><option value="orig" ${epAmtCurMode === 'orig' ? 'selected' : ''}>${escapeHtmlForPrint(anyOrig.cur)}</option><option value="base" ${epAmtCurMode === 'base' ? 'selected' : ''}>${escapeHtmlForPrint(epBaseCur())}</option></select>
+      <span style="color:var(--ink-soft);">${escapeHtmlForPrint(tf('epAmtRateLine', { cur: anyOrig.cur, rate: String(Number(anyOrig.rate.toFixed(6))), base: epBaseCur() }))}</span>
+    </div>` : '';
   const hdr = `<div style="${grid}${hdrCss}position:sticky;top:0;background:var(--bg,#fff);z-index:1;padding:2px 0;">
           <span></span><span>${t('colQty')}</span><span></span>${priceVis ? `<span>${t('colAmount')} (${cur})</span>` : ''}
           ${(paOnNow && priceVis) ? `<span style="text-align:right;">${t('paColEx')}</span><span style="text-align:right;">${t('paColGstAmt')}</span><span>GST</span>` : ''}
@@ -762,6 +769,7 @@ function renderEditPurchaseItemsList(){
           <span></span>
         </div>`;
   wrap.innerHTML = `
+    ${fxBar}
     <div id="editPurchaseFlagBanner" style="display:${flagN ? 'block' : 'none'};font-size:12.5px;color:#9a6a00;background:#fff4dc;border-radius:6px;padding:5px 10px;margin-bottom:6px;">${flagN ? escapeHtmlForPrint(tf('epFlagSummary', { n: flagN })) : ''}</div>
     <div style="overflow-x:auto;">
      <div style="display:flex;flex-direction:column;gap:0;">
@@ -777,7 +785,7 @@ function renderEditPurchaseItemsList(){
           </div>
           ${grp ? `<input type="number" value="${it.qty}" readonly title="${t('epGroupQtyTip')}" style="width:100%;background:var(--bg-soft,#f4f4f4);" />` : `<input type="number" value="${it.qty}" min="0" step="any" style="width:100%;" oninput="updateEditPurchaseItemQty(${i}, this.value)" />`}
           <span style="font-size:11.5px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlForPrint(it.unit || '')}</span>
-          ${priceVis ? `           <input data-epcol="amount" type="number" value="${it.amount !== undefined && it.amount !== null ? it.amount : ''}" min="0" step="any" placeholder="$" style="width:100%;${fl ? 'background:#fff4dc;border-color:#d97706;' : ''}" ${canEditPrice() ? (fl ? 'title="' + escapeHtmlForPrint(fl.msg) + '"' : '') : 'readonly title="' + t('priceReadOnlyTitle') + '"'} ${grp ? `onchange="epGroupAmount(${i}, this.value)"` : `oninput="updateEditPurchaseItemAmount(${i}, this.value, this)"`} />
+          ${priceVis ? `           <div style="min-width:0;"><input data-epcol="amount" type="number" value="${epAmtShown(it)}" min="0" step="any" placeholder="${(anyOrig && epAmtCurMode === 'orig' && !epOrigOf(it)) ? escapeHtmlForPrint(epBaseCur()) : '$'}" style="width:100%;${fl ? 'background:#fff4dc;border-color:#d97706;' : ''}" ${canEditPrice() ? (fl ? 'title="' + escapeHtmlForPrint(fl.msg) + '"' : ((anyOrig && epAmtCurMode === 'orig' && !epOrigOf(it)) ? 'title="' + escapeHtmlForPrint(tf('epAmtNoOrigHint', { base: epBaseCur() })) + '"' : '')) : 'readonly title="' + t('priceReadOnlyTitle') + '"'} ${grp ? `onchange="epGroupAmount(${i}, this.value)"` : `oninput="updateEditPurchaseItemAmount(${i}, this.value, this)"`} /><div id="epAmtHint_${i}" style="font-size:10.5px;color:var(--ink-soft);text-align:right;white-space:nowrap;">${epAmtHint(it)}</div></div>
           ${(paOnNow && priceVis) ? (() => { const sp = paGstSplitStr(it, (document.getElementById('editPurchaseGstMode') || {}).value === 'inc' ? 'inc' : 'ex', paEditSkipRow(it)); return `<span id="epEx_${i}" style="text-align:right;font-size:12.5px;">${sp[0]}</span><span id="epGs_${i}" style="text-align:right;font-size:12.5px;">${sp[1]}</span>`; })() : ''}
           ${paOnNow ? (it.noAcct ? '<span style="font-size:11.5px;color:var(--ink-soft);">' + t('paOffBooksShort') + '</span>' : ((typeof pcEd !== 'undefined' && pcEd && pcEd.import) ? paImportNoteHtml() : paGstSelectHtml(it.gst, 'paEditSetGst(' + i + ', this.value)'))) : ''}` : ''}
           ${batchOn ? ((!it.noBatch) ? `
@@ -970,6 +978,44 @@ function updateEditPurchaseItemQty(index, value){
 function epApplyUnitPrice(it){
   if(it._up > 0) it.amount = Math.round((it.qty || 0) * it._up * 100) / 100;
 }
+// ---- 編輯進貨單:海外進貨單的金額可用「原幣(例如台幣)」輸入 ----
+// 品項存 amount(AUD)+ origAmount / origCurrency / fxRate。輸入原幣時 amount = 原幣 × 進貨時的匯率(固定用當時的匯率,不重新抓)。
+let epAmtCurMode = 'orig';   // 'orig' = 用原幣輸入、'base' = 用系統幣種(AUD)輸入
+function epR2(x){ return Math.round((Number(x) + Number.EPSILON) * 100) / 100; }
+function epOrigOf(it){ return (it && it.origCurrency && Number(it.fxRate) > 0) ? { cur: it.origCurrency, rate: Number(it.fxRate) } : null; }
+function epAnyOrig(){ for(const it of editPurchaseWorkingItems){ const o = epOrigOf(it); if(o) return o; } return null; }
+function epBaseCur(){ return (typeof getSystemCurrency === 'function') ? getSystemCurrency() : 'AUD'; }
+function epUseOrig(it){ return epAmtCurMode === 'orig' && !!epOrigOf(it); }
+// 這一列的原幣金額(amount 跟 origAmount 對不上,代表 AUD 被直接改過,以 amount 反推)
+function epItemOrigValue(it){
+  const o = epOrigOf(it); if(!o) return undefined;
+  if(it.amount === undefined || it.amount === null) return (it.origAmount !== undefined && it.origAmount !== null) ? Number(it.origAmount) : undefined;
+  if(it.origAmount !== undefined && it.origAmount !== null && Math.abs(Number(it.amount) - Number(it.origAmount) * o.rate) <= 0.01) return Number(it.origAmount);
+  return epR2(Number(it.amount) / o.rate);
+}
+// 輸入框裡要顯示的金額
+function epAmtShown(it){
+  if(epUseOrig(it)){ const v = epItemOrigValue(it); return v === undefined ? '' : v; }
+  return (it.amount !== undefined && it.amount !== null) ? it.amount : '';
+}
+// 輸入框下面的小字:輸入原幣時顯示換算後的 AUD;輸入 AUD 時顯示原幣
+function epAmtHint(it){
+  const o = epOrigOf(it); if(!o || it.amount === undefined || it.amount === null) return '';
+  const f = v => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return epAmtCurMode === 'orig' ? `≈ ${f(it.amount)} ${epBaseCur()}` : `≈ ${f(epItemOrigValue(it))} ${o.cur}`;
+}
+// 把「輸入的數字」寫進一列。how:'input' = 使用者在輸入框打的(依目前輸入幣別);'scan' / 'scan-add' = 收據掃描結果(收據金額一定是原幣;add = 同一商品好幾行加總)
+function epSetItemAmount(it, n, how){
+  const o = epOrigOf(it), add = (how === 'scan-add');
+  if(o && (how !== 'input' || epAmtCurMode === 'orig')){
+    const prev = add ? (epItemOrigValue(it) || 0) : 0;
+    it.origAmount = prev + n; it.amount = epR2(it.origAmount * o.rate);
+  } else {
+    it.amount = (add ? (Number(it.amount) || 0) : 0) + n;
+    if(o) it.origAmount = epR2(it.amount / o.rate);
+  }
+}
+function epSetAmtCur(v){ epAmtCurMode = (v === 'base') ? 'base' : 'orig'; renderEditPurchaseItemsList(); }
 function epRid(it){ if(!it._rid) it._rid = 'r' + Math.random().toString(36).slice(2, 10); return it._rid; }
 // 一個商品(同單據類型)的所有列的 index——批次追蹤、看得到價錢時,金額檢視把它們併成一行顯示
 function editPurchaseGroupIdx(i){
@@ -992,6 +1038,7 @@ function epDisplayRows(group){
     const syn = { ...it, qty: ms.reduce((a, x) => a + (Number(x.qty) || 0), 0) };
     const amts = ms.filter(x => x.amount !== undefined && x.amount !== null);
     if(amts.length) syn.amount = amts.reduce((a, x) => a + Number(x.amount || 0), 0); else delete syn.amount;
+    if(epOrigOf(it)){ const ov = ms.map(epItemOrigValue).filter(v => v !== undefined); if(ov.length) syn.origAmount = epR2(ov.reduce((a, v) => a + v, 0)); }
     rows.push({ it: syn, i, grp: true, n: idx.length });
   });
   return rows;
@@ -1000,15 +1047,19 @@ function epDisplayRows(group){
 function epGroupAmount(i, value){
   if(!canEditPrice()) return;
   const idx = editPurchaseGroupIdx(i), ms = idx.map(k => editPurchaseWorkingItems[k]);
-  if(value === ''){ ms.forEach(x => { delete x.amount; delete x._up; }); renderEditPurchaseItemsList(); return; }
+  if(value === ''){ ms.forEach(x => { delete x.amount; delete x.origAmount; delete x._up; }); renderEditPurchaseItemsList(); return; }
   const n = parseFloat(value);
   if(!Number.isFinite(n)){ renderEditPurchaseItemsList(); return; }
   const tq = ms.reduce((a, x) => a + (Number(x.qty) || 0), 0);
   let rem = n;
+  const useOrig = epUseOrig(ms[0]);   // 用原幣輸入:各批先按原幣分,再用進貨時的匯率換成 AUD
+  const o = epOrigOf(ms[0]);
   ms.forEach((x, k) => {
     const share = k === ms.length - 1 ? rem : (tq > 0 ? Math.round(n * (x.qty || 0) / tq * 100) / 100 : Math.round(n / ms.length * 100) / 100);
-    x.amount = share; rem = Math.round((rem - share) * 100) / 100;
-    if(tq > 0) x._up = n / tq; else delete x._up;
+    rem = Math.round((rem - share) * 100) / 100;
+    if(useOrig){ x.origAmount = share; x.amount = epR2(share * o.rate); }
+    else { x.amount = share; if(epOrigOf(x)) x.origAmount = epR2(share / epOrigOf(x).rate); }
+    if(tq > 0) x._up = (useOrig ? n * o.rate : n) / tq; else delete x._up;
   });
   renderEditPurchaseItemsList();
 }
@@ -1075,14 +1126,16 @@ function editPurchaseRefreshFlagUI(i, el){
   const b = document.getElementById('editPurchaseFlagBanner');
   if(b){ b.style.display = n ? 'block' : 'none'; b.textContent = n ? tf('epFlagSummary', { n }) : ''; }
 }
+function epRefreshAmtHint(i){ const it = editPurchaseWorkingItems[i]; const h = document.getElementById('epAmtHint_' + i); if(h && it) h.textContent = epAmtHint(it); }
 function updateEditPurchaseItemAmount(index, value, el){
   if(!canEditPrice()) return; // 沒有「編輯價錢」權限只能看不能改
   const it = editPurchaseWorkingItems[index];
   if(!it) return;
   delete it._up;
-  if(value === ''){ delete it.amount; editPurchaseRefreshFlagUI(index, el); if(typeof paEditRefreshCells === 'function') paEditRefreshCells(index); return; }
+  if(value === ''){ delete it.amount; delete it.origAmount; epRefreshAmtHint(index); editPurchaseRefreshFlagUI(index, el); if(typeof paEditRefreshCells === 'function') paEditRefreshCells(index); return; }
   const n = parseFloat(value);
-  it.amount = Number.isFinite(n) ? n : undefined;
+  if(Number.isFinite(n)){ epSetItemAmount(it, n, 'input'); } else { it.amount = undefined; delete it.origAmount; }
+  epRefreshAmtHint(index);
   editPurchaseRefreshFlagUI(index, el);
   if(typeof paEditRefreshCells === 'function') paEditRefreshCells(index);
 }
@@ -1226,7 +1279,7 @@ async function scanReceiptForEditPurchase(){
         );
         if(existingCreditLine){
           existingCreditLine.qty += line.qty;
-          if(line.amount !== null) existingCreditLine.amount = (existingCreditLine.amount || 0) + line.amount;
+          if(line.amount !== null) epSetItemAmount(existingCreditLine, line.amount, 'scan-add');
           existingCreditLine._scanUpdated = true;
         } else {
           const src = matchedExistingItem || products.find(x => x.id === productId);
@@ -1239,7 +1292,7 @@ async function scanReceiptForEditPurchase(){
         // (這是「進貨單先登記、收據後補到」的主要情境),完全比對不到才新增一列。
         if(matchedExistingItem){
           matchedExistingItem.qty = line.qty;
-          if(line.amount !== null) matchedExistingItem.amount = line.amount;
+          if(line.amount !== null) epSetItemAmount(matchedExistingItem, line.amount, 'scan');   // 收據金額是原幣:海外進貨單的品項照進貨時的匯率換成 AUD
           matchedExistingItem._scanUpdated = true;
         } else {
           const src = products.find(x => x.id === productId);
